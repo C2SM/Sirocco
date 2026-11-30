@@ -100,7 +100,7 @@ def process_start(pid: int) -> str | None:
 class HolderRecord:
     """Who holds the lock and why
 
-    `jobid`, `scheduler` and `cluster` are only set for a process started by a Sirocco job script
+    `jobid` and `scheduler` are only set for a process started by a Sirocco job script
     (see `Scheduler.current_jobid()`), whose life the scheduler can tell from anywhere.
     """
 
@@ -111,7 +111,6 @@ class HolderRecord:
     pid: int
     start: str | None  # see `process_start`
     scheduler: str | None
-    cluster: str | None
     jobid: str | None
     started_at: str  # UTC, for information only
     sirocco_version: str
@@ -121,7 +120,6 @@ class HolderRecord:
         """Record of the current process, running `command` as `transaction` (new id if not given)"""
         jobid = Scheduler.current_jobid()
         scheduler = Scheduler.current_scheduler() if jobid is not None else None
-        scheduler_class = Scheduler.scheduler_classes.get(scheduler) if scheduler is not None else None
         return cls(
             holder=uuid.uuid4().hex,
             transaction=transaction or uuid.uuid4().hex,
@@ -130,7 +128,6 @@ class HolderRecord:
             pid=os.getpid(),
             start=process_start(os.getpid()),
             scheduler=scheduler,
-            cluster=scheduler_class().cluster() if scheduler_class is not None else None,
             jobid=jobid,
             started_at=datetime.now(UTC).isoformat(timespec="seconds"),
             sirocco_version=sirocco.__version__,
@@ -144,8 +141,8 @@ class HolderRecord:
         """Whether the holder still runs, decided without clocks
 
         - On the holder's host, its process tells.
-        - Elsewhere, the scheduler tells for a holder running in a job of the current cluster. A job the
-          scheduler doesn't know anymore is finished, a failed status query counts as alive.
+        - Elsewhere, the scheduler tells for a holder running in a job. A job the scheduler doesn't know
+          anymore is finished, a failed status query counts as alive.
         - Otherwise, e.g. for an interactive command on another login node, nobody can tell.
         """
         if self.host == socket.gethostname():
@@ -162,11 +159,8 @@ class HolderRecord:
             return "unknown"
         if (scheduler_class := Scheduler.scheduler_classes.get(self.scheduler)) is None:
             return "unknown"
-        scheduler = scheduler_class()
-        if (cluster := scheduler.cluster()) is not None and self.cluster is not None and cluster != self.cluster:
-            return "unknown"  # Job ids of another cluster mean nothing here
         try:
-            status = scheduler.get_status(self.jobid)
+            status = scheduler_class().get_status(self.jobid)
         except UnknownJobError:
             return "dead"
         except Exception:  # noqa: BLE001 (any failure of the query)
@@ -241,7 +235,6 @@ class Transaction:
         Waits up to `wait` seconds while an alive or unknown holder has the lock, then ends as
         `busy`. Ends as `needs recovery` at once if the holder is dead.
         """
-        check_cluster(WorkflowState.read(run_root / STATE_FILE_NAME))
         lock = Lock(path=run_root / CONTROL_DIR_NAME / LOCK_FILE_NAME)
         lock.path.parent.mkdir(parents=True, exist_ok=True)
         record = HolderRecord.current(command, transaction)
@@ -291,18 +284,3 @@ class Transaction:
         """Delete the state file, the workflow then counts as not started"""
         self.state_file.unlink(missing_ok=True)
         self.state = None
-
-
-def check_cluster(state: WorkflowState | None) -> None:
-    """Refuse to act on a workflow whose jobs live on another cluster
-
-    Job ids only mean something to their own scheduler, and the same file system can be reached
-    from several clusters.
-    """
-    if state is None or state.scheduler is None or state.cluster is None:
-        return
-    if (scheduler_class := Scheduler.scheduler_classes.get(state.scheduler)) is None:
-        return
-    if (cluster := scheduler_class().cluster()) is not None and cluster != state.cluster:
-        msg = f"The workflow runs on cluster {state.cluster}, not on {cluster}: run sirocco from {state.cluster}."
-        raise CommandOutcome(Outcome.REFUSED, msg)

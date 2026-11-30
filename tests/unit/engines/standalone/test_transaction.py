@@ -25,14 +25,10 @@ if TYPE_CHECKING:
 
 
 class StatusScheduler(Scheduler):
-    """Scheduler only answering job status queries, from `statuses`, on cluster `current_cluster`"""
+    """Scheduler only answering job status queries, from `statuses`"""
 
     jobid_variable = "STATUS_JOB_ID"
     statuses: ClassVar[dict[str, TaskStatus]] = {}
-    current_cluster: ClassVar[str | None] = None
-
-    def cluster(self) -> str | None:
-        return self.current_cluster
 
     def get_status(self, jobid: str) -> TaskStatus:
         if jobid not in self.statuses:
@@ -53,7 +49,6 @@ class StatusScheduler(Scheduler):
 def status_scheduler(monkeypatch: pytest.MonkeyPatch) -> type[StatusScheduler]:
     monkeypatch.setitem(Scheduler.scheduler_classes, "status", StatusScheduler)
     monkeypatch.setattr(StatusScheduler, "statuses", {})
-    monkeypatch.setattr(StatusScheduler, "current_cluster", "here")
     return StatusScheduler
 
 
@@ -148,13 +143,12 @@ def test_lock_race(tmp_path):
 @pytest.mark.parametrize(
     ("record_changes", "status", "liveness"),
     [
-        ({"jobid": "12", "scheduler": "status", "cluster": "here"}, TaskStatus.RUNNING, "alive"),
-        ({"jobid": "12", "scheduler": "status", "cluster": "here"}, TaskStatus.WAITING, "alive"),
-        ({"jobid": "12", "scheduler": "status", "cluster": "here"}, TaskStatus.COMPLETED, "dead"),
-        ({"jobid": "12", "scheduler": "status", "cluster": "here"}, TaskStatus.FAILED, "dead"),
-        ({"jobid": "12", "scheduler": "status", "cluster": "here"}, None, "dead"),  # unknown to the scheduler
-        ({"jobid": "12", "scheduler": "status", "cluster": "there"}, TaskStatus.COMPLETED, "unknown"),
-        ({"jobid": "12", "scheduler": "unregistered", "cluster": "here"}, TaskStatus.COMPLETED, "unknown"),
+        ({"jobid": "12", "scheduler": "status"}, TaskStatus.RUNNING, "alive"),
+        ({"jobid": "12", "scheduler": "status"}, TaskStatus.WAITING, "alive"),
+        ({"jobid": "12", "scheduler": "status"}, TaskStatus.COMPLETED, "dead"),
+        ({"jobid": "12", "scheduler": "status"}, TaskStatus.FAILED, "dead"),
+        ({"jobid": "12", "scheduler": "status"}, None, "dead"),  # unknown to the scheduler
+        ({"jobid": "12", "scheduler": "unregistered"}, TaskStatus.COMPLETED, "unknown"),
         ({}, None, "unknown"),  # interactive command on another host
     ],
 )
@@ -179,32 +173,7 @@ def test_job_holder(monkeypatch):
     monkeypatch.setenv(JOBID_ENV_VAR, "12")
     monkeypatch.setenv(SCHEDULER_ENV_VAR, "status")
     record = HolderRecord.current("continue")
-    assert (record.jobid, record.scheduler, record.cluster) == ("12", "status", "here")
-
-
-def write_state(run_root: Path, **header) -> WorkflowState:
-    state = WorkflowState(
-        status=WorkflowStatus.RUNNING,
-        sirocco_jobid="99",
-        front=[[StateEntry(name="task", coordinates={"date": "2026-01-01T00:00:00"}, jobid="12")]],
-        **header,
-    )
-    run_root.mkdir(parents=True, exist_ok=True)
-    state.write(run_root / STATE_FILE_NAME)
-    return state
-
-
-def test_refused_on_another_cluster(tmp_path, status_scheduler):
-    write_state(tmp_path, scheduler="status", cluster="there")
-    with (
-        pytest.raises(CommandOutcome, match="runs on cluster there, not on here") as outcome,
-        Transaction.begin(tmp_path, "stop", wait=0),
-    ):
-        pass
-    assert outcome.value.outcome == Outcome.REFUSED
-    status_scheduler.current_cluster = "there"
-    with Transaction.begin(tmp_path, "stop", wait=0):
-        pass
+    assert (record.jobid, record.scheduler) == ("12", "status")
 
 
 def test_commits(tmp_path):

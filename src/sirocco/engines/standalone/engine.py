@@ -330,7 +330,6 @@ class StandaloneEngine:
         return WorkflowState(
             status=self.status,
             scheduler=self.scheduler.name,
-            cluster=self.scheduler.cluster(),
             sirocco_jobid=self.jobids[self.sirocco_continue_task],
             completed_tasks=[self.state_entry(task) for task in self.front.completed],
             cool_down_tasks=[self.state_entry(task) for task in self.cool_down_tasks],

@@ -22,7 +22,7 @@ The standalone engine keeps the workflow state in `run/state.yaml`, while the sc
 The design must hold under these constraints:
 
 - Commands run interactively on login nodes (possibly two different ones at the same time) or in interactive allocations (`salloc`, JupyterHub sessions), in the continuation job on a compute node and, with remote control, in jobs submitted through FirecREST. Local and remote control act on the same workflow and must exclude each other.
-- Workflows live on parallel file systems (Lustre, GPFS) or NFS, which several clusters may share, each with its own scheduler and job ids (e.g. the vClusters of Alps).
+- Workflows live on parallel file systems (Lustre, GPFS) or NFS. A workflow runs on a single cluster: moving its data to another one would be too expensive, so it is never moved, even when several clusters share the file system.
 - Sirocco is not tied to Slurm, other schedulers will follow: nothing may rely on Slurm specific features.
 
 ## Decisions
@@ -67,7 +67,7 @@ The holder record tells who holds the lock and why:
 | `transaction` | transaction id, generated or given by the caller (a remote control request id). Retries of a request share it, so it never decides who holds the lock |
 | `command` | command and options, e.g. `stop --cool-down` |
 | `host`, `pid`, `start` | process holding the lock, with its start time in clock ticks since boot and the boot id, to rule out a reused pid |
-| `scheduler`, `cluster`, `jobid` | for a process started by a Sirocco job script: scheduler, cluster and job id |
+| `scheduler`, `jobid` | for a process started by a Sirocco job script: scheduler and job id |
 | `started_at` | UTC time, for information only |
 | `sirocco_version` | version of the holder |
 | `recovering` | for `recover`: holder record of the transaction being recovered |
@@ -79,7 +79,7 @@ Whether a holder is alive is decided without clocks, by the first rule that appl
 
 1. An `abandoned` holder is dead.
 2. On the holder's host, the holder is alive if its process still exists with the same start time and boot id, and dead otherwise.
-3. A job holder of the current cluster is alive until the scheduler reports its job finished, or doesn't know it anymore. A failed status query counts as alive.
+3. A job holder is alive until the scheduler reports its job finished, or doesn't know it anymore. A failed status query counts as alive.
 4. Any other holder is unknown, e.g. an interactive command on another login node.
 
 A transaction that finds the lock held by an alive or unknown holder waits with backoff, up to a timeout, then ends as `busy` and reports the holder. Interactive commands wait briefly by default (`--wait` to change it). `continue` waits much longer, since giving up leaves the workflow without continuation. A transaction that finds a dead holder neither waits nor takes over: it ends as `needs recovery` and points to `sirocco recover`. Only `recover` breaks a lock.
@@ -121,14 +121,12 @@ The state file gets a header:
 | `revision` | incremented by each commit, from 1 at `start` |
 | `status` | `RUNNING`, `STOPPED`, `COMPLETED` or `FAILED` |
 | `reason` | why the workflow stopped when not on user request, e.g. `continue aborted: <error>` |
-| `scheduler`, `cluster` | where the jobs of the run live |
+| `scheduler` | scheduler running the jobs of the run |
 | `committed_by` | transaction id, command and time of the last commit |
-
-Every transaction first checks, from the header and before taking the lock, that it runs on the cluster of the workflow, and refuses otherwise: job ids only mean something to their own scheduler, and the same file system can be reached from several clusters.
 
 The state file is enough to stop and recover a workflow. `stop`, the checks of `start --cleanup`, rollback and recovery work on the header, task labels and job ids, without building the workflow graph. They therefore work even when the config is broken, or no longer matches the state (tasks renamed, dates changed). Only the commands that move the front forward (`start`, `continue`, `restart`) parse the config and resolve the state in the graph.
 
-A missing state file is revision 0 of no run. A state file without header, written by an earlier version, reads as revision 0 of an unnamed run, with the status derived from the continuation job id as earlier versions do, and the scheduler and cluster of the current config and machine. Earlier versions know neither the lock nor the [fencing](#fencing-the-continuation-chain): the Sirocco that runs a workflow, including the `venv` of its SIROCCO task, is only upgraded while the workflow is stopped.
+A missing state file is revision 0 of no run. A state file without header, written by an earlier version, reads as revision 0 of an unnamed run, with the status derived from the continuation job id as earlier versions do, and the scheduler of the current config. Earlier versions know neither the lock nor the [fencing](#fencing-the-continuation-chain): the Sirocco that runs a workflow, including the `venv` of its SIROCCO task, is only upgraded while the workflow is stopped.
 
 The persisted status only tells where the workflow stands. What a command did is its [outcome](#command-outcomes), which is not persisted.
 
@@ -142,7 +140,7 @@ Alternatives considered:
 |---|---|
 | `done` | committed |
 | `no-op` | nothing to do: already stopped, superseded continuation, nothing to recover |
-| `refused` | precondition not met: `restart` of a running workflow, `start` of a started one, wrong cluster |
+| `refused` | precondition not met: `restart` of a running workflow, `start` of a started one |
 | `busy` | lock still held by an alive or unknown holder after waiting |
 | `needs recovery` | stale lock or leftover journal found, or rollback incomplete |
 | `aborted` | failed and rolled back, the error is reported |
@@ -221,7 +219,6 @@ Letting `stop` cancel the tasks kept by a cool-down stop gives a way to get rid 
 
 - `current_jobid()`: job id of the current Sirocco job, read from `SIROCCO_JOBID`, `None` elsewhere. Sirocco job scripts set it from the scheduler's own variable.
 - `job_status()`: status from the job id alone, telling a finished job, a job the scheduler doesn't know anymore (counted as finished) and a failed query (counted as alive).
-- `cluster()`, optional: name of the current cluster (Slurm `ClusterName`).
 - `cancel()`: cancelling a job that is finished, or that the scheduler doesn't know anymore, is not an error. Rollback and recovery repeat cancellations.
 - `submit_to_scheduler()`: tells a rejected submission, which created nothing, from any other failure.
 - `find_jobs()`, optional: queued or running jobs of a task, found by name and working directory.
@@ -247,7 +244,7 @@ Left to remote control: request result files, the `--request-id` option, conditi
 
 - A command ends committed, rolled back to the last commit, or with a journal that `sirocco recover` resolves. Workflows no longer stop silently: a failed continuation stops the workflow in cool-down mode with the reason in the state, and `sirocco restart --recover` is the way back.
 - A workflow can always be stopped, recovered and cleaned up, even when its config is broken or changed.
-- Commands wait for each other instead of answering "retry", and refuse to run on another cluster than the workflow's.
+- Commands wait for each other instead of answering "retry".
 - Deciding whether a lock holder is alive involves no clock. Only the grace period of unresolved intents uses time, at a scale of minutes.
 - The state file gets a header, and `run/.sirocco/` holds the lock, the journal and the claim files.
 - The Sirocco that runs a workflow, including the `venv` of its SIROCCO task, is only upgraded while the workflow is stopped.

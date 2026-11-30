@@ -118,10 +118,6 @@ class Scheduler(ABC):
         """Name of the scheduler running the current process if started by a Sirocco job script"""
         return os.environ.get(SCHEDULER_ENV_VAR)
 
-    def cluster(self) -> str | None:
-        """Name of the cluster of the scheduler, `None` if the scheduler can't tell"""
-        return None
-
     @abstractmethod
     def header_lines(
         self,
@@ -160,19 +156,6 @@ class Scheduler(ABC):
 class Slurm(Scheduler):
     name = "slurm"
     jobid_variable = "SLURM_JOB_ID"
-
-    def cluster(self) -> str | None:
-        if (cluster := os.environ.get("SLURM_CLUSTER_NAME")) is not None:
-            return cluster
-        try:
-            config = self.run_command(["scontrol", "show", "config"]).stdout
-        except (SchedulerCommandError, OSError):
-            return None
-        for line in config.splitlines():
-            key, _, value = line.partition("=")
-            if key.strip() == "ClusterName":
-                return value.strip()
-        return None
 
     def header_lines(
         self,
