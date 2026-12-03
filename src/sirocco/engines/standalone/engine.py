@@ -401,18 +401,22 @@ class StandaloneEngine:
         """Propagate front of submitted tasks and submit new ones"""
         # Handle first generation of the front
         newly_completed: list[core.Task] = []
+        failed_task: core.Task | None = None
         for task in self.front[0]:
-            if (status := self.get_status(task)) == TaskStatus.FAILED:
-                self.log_task(task, "FAILED", status="FAILED")
-                self.cancel_all_tasks(mode="cancel")
-                self.logger.info(f"All workflow tasks canceled because {task.label} failed")  # noqa: G004
-                self.status = WorkflowStatus.FAILED
-                return
-            if status == TaskStatus.COMPLETED:
+            if (status := self.get_status(task)) == TaskStatus.COMPLETED:
                 newly_completed.append(task)
+            elif status == TaskStatus.FAILED and failed_task is None:
+                failed_task = task
+        # Promote completed tasks even if another one failed, so that `restart` doesn't run them again
         for task in newly_completed:
             self.front.promote(task)
             self.log_task(task, "COMPLETED", status="COMPLETED")
+        if failed_task is not None:
+            self.log_task(failed_task, "FAILED", status="FAILED")
+            self.cancel_all_tasks(mode="cancel")
+            self.logger.info(f"All workflow tasks canceled because {failed_task.label} failed")  # noqa: G004
+            self.status = WorkflowStatus.FAILED
+            return
 
         # Promote tasks of the next generations by one generation once their parents allow it
         for k in range(1, self.front_depth):

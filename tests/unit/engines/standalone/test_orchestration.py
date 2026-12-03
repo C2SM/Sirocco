@@ -171,8 +171,12 @@ def run_scenario(sim: Simulation, scenario: Literal["complete", "fail", "stop_ca
         if not engine.front[0]:
             return
         if scenario == "fail" and step == FAIL_STEP:
-            sim.set_status(engine, engine.front[0][0], TaskStatus.FAILED)
+            # One task completes and the next one fails before the same continuation (#316)
+            completed, failed = engine.front[0][:2]
+            sim.set_status(engine, completed, TaskStatus.COMPLETED)
+            sim.set_status(engine, failed, TaskStatus.FAILED)
             sim.command("continue")
+            sim.command("restart")
             return
         for task in engine.front[0]:
             sim.set_status(engine, task, TaskStatus.COMPLETED)
@@ -234,7 +238,7 @@ def test_restart_before_start(tmp_path, test_rootdir, monkeypatch, caplog):
     assert "Workflow did not start, cannot restart" in caplog.text
 
 
-def test_stop_before_start(tmp_path, test_rootdir, monkeypatch):
+def test_stop_before_start(tmp_path, test_rootdir, monkeypatch, caplog):
     engine = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch).engine()
-    with pytest.raises(ValueError, match="Workflow did not start, cannot stop"):
-        engine.stop(mode="cancel", log_type="std")
+    engine.stop(mode="cancel", log_type="std")
+    assert "Workflow did not start, cannot stop" in caplog.text
