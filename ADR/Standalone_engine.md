@@ -81,7 +81,7 @@ Most of the ICON job preparation is not specific to the standalone engine: the A
 
 - **Ports.** Core keeps a declarative, frozen `IconPort` (formerly `PortHandler`): valid model types, namelist section and parameter, link name. The engine's `IconPortHandler` applies regular ports from that declaration. Ports that cannot be described declaratively are flagged as special in core (`IconPort.is_special`), and each engine has to implement them: in the standalone engine, a subclass of `IconPortHandler` per special port. Importing the engine fails if a special port declared in core is not implemented.
 - **Runtime script interface.** `core/tasks/icon_task/launch.py` is the engine-neutral contract with the ICON runtime scripts: runtime folder and entry point, supported machines and uenv requirement, executable link names, hostfile and multi-prog content, exported environment. It doesn't touch the file system. Engines only materialize it. The AiiDA engine is expected to use the same runtime scripts once it catches up.
-- **Preparation doesn't alter the task.** It used to reset the task `uenv`/`view`, so a second preparation failed. The run script now exports them for the runtime scripts and the handler setting `scheduler_uenv` keeps them out of the scheduler header.
+- **Preparation only modifies legitimate task attributes.** It used to reset the task `uenv`/`view`, so a second preparation failed. The run script now exports them for the runtime scripts and the handler setting `scheduler_uenv` keeps them out of the scheduler header.
 
 Port behaviour itself is kept 1:1 with the previous implementation. Its refactoring (port direction, de-duplicated applications, validation at graph construction) is left to a follow-up PR.
 
