@@ -134,7 +134,9 @@ class Simulation:
             config = config.model_copy(update={"front_depth": self.front_depth})
         return StandaloneEngine.from_config_workflow(config)
 
-    def command(self, name: Literal["start", "continue", "stop", "restart"]) -> StandaloneEngine:
+    def command(
+        self, name: Literal["start", "continue", "stop", "restart"], mode: Literal["cancel", "cool-down"] = "cool-down"
+    ) -> StandaloneEngine:
         self.cluster.record(f"\n=== sirocco {name}")
         engine = self.engine()
         match name:
@@ -143,7 +145,7 @@ class Simulation:
             case "continue":
                 engine.continue_wf(log_type="std")
             case "stop":
-                engine.stop(mode="cool-down", log_type="std")
+                engine.stop(mode=mode, log_type="std")
             case "restart":
                 engine.restart(log_type="std")
         self.cluster.record(f"status: {engine.status.name}")
@@ -162,7 +164,7 @@ class Simulation:
         self.cluster.status[engine.jobids[task]] = status
 
 
-def run_scenario(sim: Simulation, scenario: Literal["complete", "fail"]) -> None:
+def run_scenario(sim: Simulation, scenario: Literal["complete", "fail", "stop_cancel", "cool_down_fail"]) -> None:
     sim.command("start")
     for step in range(MAX_STEPS):
         engine = sim.loaded_engine()
@@ -175,11 +177,14 @@ def run_scenario(sim: Simulation, scenario: Literal["complete", "fail"]) -> None
         for task in engine.front[0]:
             sim.set_status(engine, task, TaskStatus.COMPLETED)
         sim.command("continue")
-        if scenario == "complete" and step == STOP_STEP:
-            # Stop in cool-down mode while one task is running, then restart
+        if scenario != "fail" and step == STOP_STEP:
+            # Stop while one task is running, then restart. In `cool_down_fail`, the task left
+            # running by the cool-down stop fails before the restart.
             engine = sim.loaded_engine()
             sim.set_status(engine, engine.front[0][0], TaskStatus.RUNNING)
-            sim.command("stop")
+            sim.command("stop", mode="cancel" if scenario == "stop_cancel" else "cool-down")
+            if scenario == "cool_down_fail":
+                sim.set_status(engine, engine.front[0][0], TaskStatus.FAILED)
             sim.command("restart")
     pytest.fail(f"workflow not completed after {MAX_STEPS} steps")
 
@@ -212,7 +217,7 @@ def check_reference(text: str, reference: Path, pytestconfig: pytest.Config) -> 
         pytest.fail(f"Output differs from {reference}. New output dumped to {new_path}.")
 
 
-@pytest.mark.parametrize("scenario", ["complete", "fail"])
+@pytest.mark.parametrize("scenario", ["complete", "fail", "stop_cancel", "cool_down_fail"])
 @pytest.mark.parametrize(("case", "front_depth"), ORCHESTRATION_CASES)
 def test_orchestration(case, front_depth, scenario, tmp_path, test_rootdir, monkeypatch, pytestconfig):
     sim = simulation(case, tmp_path, test_rootdir, monkeypatch, front_depth)

@@ -65,7 +65,7 @@ class StatusPoint:
     @classmethod
     def from_status(cls, status: Literal["COMPLETED", "FRONT", "FAILED"], rank: int | None = None) -> str:
         # We generate the colored point in this classmethod and not as class variables otherwise
-        # they are defined at import time so that termcolor wiould not take into account the controlling
+        # they are defined at import time so that termcolor would not take into account the controlling
         # environment variables FORCE_COLOR and NO_COLOR
         match status:
             case "COMPLETED":
@@ -260,14 +260,14 @@ class StandaloneEngine:
         log_type: Literal["std", "tee"] = "tee",
     ) -> None:
         if not self.run_root.exists():
-            msg = "Workflow did not start, cannot stop"
-            raise ValueError(msg)
+            self.logger.error("Workflow did not start, cannot stop")
+            return
         self.load_state()
         self.logger = self.get_logger(log_type)
         if not self.locked:
             self.lock()
         else:
-            self.logger.info("Workflow continuaiton ongoing, please retry")
+            self.logger.info("Workflow continuation ongoing, please retry")
             self.status = WorkflowStatus.CONTINUE
             return
         if self.jobids[self.sirocco_continue_task] == NO_ID:
@@ -391,6 +391,8 @@ class StandaloneEngine:
                     self.cool_down_tasks.remove(task)
                     self.log_task(task, "CONTINUED as rank 0 from cool-down")
                 else:
+                    if task in self.cool_down_tasks:  # failed during cool-down
+                        self.cool_down_tasks.remove(task)
                     self.cancel(task)
                     self.submit(task)
                     self.log_task(task, f"SUBMITTED to rank {self.front.rank(task)}")

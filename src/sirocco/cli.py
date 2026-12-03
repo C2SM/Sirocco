@@ -262,16 +262,17 @@ def start(
 ):
     engine = StandaloneEngine.from_config_path(config_dir)
     if cleanup:
-        # Do it here oterwise the first few lines disappear from the log
+        # Do it here otherwise the first few lines disappear from the log
         (engine.config_rootdir / SiroccoContinueTask.STDOUTERR_FILENAME).unlink(missing_ok=True)
     tee_console = log_console(engine)
     tee_console.print(add_now())
+    run_root = engine.run_root
     if cleanup:
         tee_console.print(f"{CmdStatus.PLAY} Cleaning up workflow at {engine.config_rootdir} ...")
-        if (run_root := engine.run_root).exists():
+        if run_root.exists():
             shutil.rmtree(run_root)
         (engine.config_rootdir / SiroccoContinueTask.SUBMIT_FILENAME).unlink(missing_ok=True)
-    if (engine.run_root).exists():
+    if run_root.exists():
         msg = "Workflow already exists, cannot start. Use --cleanup to clean up before starting."
         raise ValueError(msg)
     tee_console.print(f"{CmdStatus.PLAY} Starting workflow at {engine.config_rootdir} ...")

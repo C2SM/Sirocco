@@ -215,7 +215,7 @@ class OutputStreamsPortHandler(IconPortHandler):
         output_data = model.outputs[self.port.port_name]
         nml_streams = [*model.namelist.iter_nml("output_nml")]
         if (n_nml := len(nml_streams)) != (n_yaml := len(output_data)):
-            msg = f"task {model.task_label}, model {model.name}: number of output streams speficied in namelist ({n_nml}) differs from number of streams specified in the workflow config ({n_yaml})"
+            msg = f"task {model.task_label}, model {model.name}: number of output streams specified in namelist ({n_nml}) differs from number of streams specified in the workflow config ({n_yaml})"
             raise ValueError(msg)
         paths: OUTPUT_PATHS_T = []
         for k, (nml_stream, data) in enumerate(zip(nml_streams, output_data, strict=False)):
