@@ -259,11 +259,11 @@ class StandaloneEngine:
         mode: Literal["cancel", "cool-down"],
         log_type: Literal["std", "tee"] = "tee",
     ) -> None:
+        self.logger = self.get_logger(log_type)
         if not self.run_root.exists():
             self.logger.error("Workflow did not start, cannot stop")
             return
         self.load_state()
-        self.logger = self.get_logger(log_type)
         if not self.locked:
             self.lock()
         else:

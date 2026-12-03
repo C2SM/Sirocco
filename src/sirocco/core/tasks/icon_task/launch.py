@@ -40,7 +40,7 @@ MULTI_PROG_CONFIG = "multi-prog.conf"
 def check_machine(task: IconTask) -> None:
     """Check that the task can be launched on its machine"""
     if task.computer not in SUPPORTED_MACHINES:
-        msg = f"{task.label}: machine {task.computer} not supportted for icon task. Supported machines are {SUPPORTED_MACHINES}"
+        msg = f"{task.label}: machine {task.computer} not supported for icon task. Supported machines are {SUPPORTED_MACHINES}"
         raise ValueError(msg)
     if task.computer in UENV_REQUIRED_MACHINES and task.uenv is None:
         msg = f"{task.label}: uenv is required for ICON tasks on {task.computer}"
