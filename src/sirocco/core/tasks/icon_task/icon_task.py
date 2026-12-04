@@ -11,6 +11,7 @@ from sirocco.core.graph_items import Task
 from sirocco.core.namelistfile import NamelistFile
 from sirocco.core.tasks.icon_task.models import IconModel, ModelType
 from sirocco.core.tasks.icon_task.ports import restart_in_port
+from sirocco.core.tasks.icon_task.restart import restart_link_names, restart_mode
 from sirocco.core.tasks.icon_task.task_distribution import (
     RankInfo,
     allocate_tasks_from_weights,
@@ -61,6 +62,7 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
 
         # Allocate ranks
         self.allocate_ranks()
+        self.configure_restarts()
 
         # Validate wrapper script
         # TODO: Remove this once aiida-icon is synced with standalone
@@ -227,6 +229,9 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
     def allocate_exe_ranks(
         self, min_rank: int, compute_procs: int, exe: yaml_data_models.ConfigIconExe, target: Literal["cpu", "gpu"]
     ) -> int:
+        if compute_procs < len(exe.procs):
+            msg = f"{self.label}: insufficient compute procs for {target} models after reserving I/O processes"
+            raise ValueError(msg)
         compute_weights: dict[str, int] = {name: exe_proc.compute_weight for name, exe_proc in exe.procs.items()}
 
         for model_name, n_compute_procs in allocate_tasks_from_weights(compute_procs, compute_weights).items():
@@ -247,6 +252,43 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
             min_rank = max_rank + 1
 
         return min_rank
+
+    @staticmethod
+    def _set_model_restart_link_names(model: IconModel) -> None:
+        """Resolve the number of domains to determine restart link names."""
+        mode = restart_mode(model.namelist.namelist, model.num_restart_procs)
+        n_domains = 1
+        # The grid port overwrites the namelist value.
+        if "multifile" not in mode and "dynamics_grid_file" not in model.inputs:
+            filenames = model.namelist.get("grid_nml", {}).get("dynamics_grid_filename")
+            if isinstance(filenames, list):
+                if not filenames or not all(filenames):
+                    msg = "dynamics_grid_filename must not have empty entries"
+                    raise ValueError(msg)
+                n_domains = len(filenames)
+        model.restart_link_names = restart_link_names(model.name, mode, n_domains)
+
+    @staticmethod
+    def _validate_model_restart_ports(model: IconModel) -> None:
+        """Validate restart port counts against the stored link names."""
+        names = model.restart_link_names
+        for port, data in (
+            ("restart_in", model.inputs.get("restart_in", [])),
+            ("restart_out", model.outputs.get("restart_out", [])),
+        ):
+            if data and len(data) != len(names):
+                msg = f"port '{port}' requires {len(names)} data object(s), in order {names}"
+                raise ValueError(msg)
+
+    def configure_restarts(self) -> None:
+        """Set restart names once and validate settings and I/O counts."""
+        for model in self.master_models.values():
+            try:
+                self._set_model_restart_link_names(model)
+                self._validate_model_restart_ports(model)
+            except (TypeError, ValueError) as error:
+                msg = f"{self.label}, model {model.name}: {error}"
+                raise type(error)(msg) from error
 
     def update_icon_namelists_from_workflow(self) -> None:
         cycle_point = self.check_dates()
@@ -316,7 +358,7 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
         # Check if all master models have the same restart status
         for model in self.master_models.values():
             if bool(model.inputs.get(restart_in_port.port_name, False)) != restart_ref:
-                msg = f"{self.label}: All CON models must have the same restart status"
+                msg = f"{self.label}: All ICON models must have the same restart status"
                 raise ValueError(msg)
         return restart_ref
 
