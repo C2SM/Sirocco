@@ -55,6 +55,42 @@ source ./main.sh
 santis_environments.sh (runtime file)
 santis_hiopy_wrapper.sh (runtime file)
 santis_icon_wrapper.sh (runtime file)
+--- sirocco_context.yaml
+task:
+  name: icon
+  coordinates:
+    date: '2025-01-01T00:00:00+00:00'
+  run_dir: <ROOTDIR>/config/run/icon__date_2025-01-01T00-00-00
+wait_on: []
+components:
+  master:
+    inputs:
+      squash:
+      - coordinates: {}
+        path: /TESTS_DATA/icon_data.squashfs
+    outputs: {}
+  atm:
+    inputs:
+      dynamics_grid_file:
+      - coordinates: {}
+        path: /TESTS_DATA/grid.nc
+      latbc:
+      - coordinates:
+          date: '2025-01-01T00:00:00+00:00'
+        path: <ROOTDIR>/config/run/preproc__date_2025-01-01T00-00-00/lbc
+      rrtmg_sw:
+      - coordinates: {}
+        path: /TESTS_DATA/rrtmg_sw.nc
+      restart_in: []
+    outputs:
+      output_streams:
+      - path: <ROOTDIR>/config/run/icon__date_2025-01-01T00-00-00/atm_2d
+      - path: <ROOTDIR>/config/run/icon__date_2025-01-01T00-00-00/atm_3d_pl
+      restart_out:
+      - path: <ROOTDIR>/config/run/icon__date_2025-01-01T00-00-00/multifile_restart_atm.mfr
+      finish_status:
+      - path: <ROOTDIR>/config/run/icon__date_2025-01-01T00-00-00/finish_atm.status
+---
 squash_mnt/
 
 === icon__date_2025-03-01T00-00-00
@@ -115,6 +151,45 @@ source ./main.sh
 santis_environments.sh (runtime file)
 santis_hiopy_wrapper.sh (runtime file)
 santis_icon_wrapper.sh (runtime file)
+--- sirocco_context.yaml
+task:
+  name: icon
+  coordinates:
+    date: '2025-03-01T00:00:00+00:00'
+  run_dir: <ROOTDIR>/config/run/icon__date_2025-03-01T00-00-00
+wait_on: []
+components:
+  master:
+    inputs:
+      squash:
+      - coordinates: {}
+        path: /TESTS_DATA/icon_data.squashfs
+    outputs: {}
+  atm:
+    inputs:
+      dynamics_grid_file:
+      - coordinates: {}
+        path: /TESTS_DATA/grid.nc
+      latbc:
+      - coordinates:
+          date: '2025-03-01T00:00:00+00:00'
+        path: <ROOTDIR>/config/run/preproc__date_2025-03-01T00-00-00/lbc
+      rrtmg_sw:
+      - coordinates: {}
+        path: /TESTS_DATA/rrtmg_sw.nc
+      restart_in:
+      - coordinates:
+          date: '2025-01-01T00:00:00+00:00'
+        path: <ROOTDIR>/config/run/icon__date_2025-01-01T00-00-00/multifile_restart_atm.mfr
+    outputs:
+      output_streams:
+      - path: <ROOTDIR>/config/run/icon__date_2025-03-01T00-00-00/atm_2d
+      - path: <ROOTDIR>/config/run/icon__date_2025-03-01T00-00-00/atm_3d_pl
+      restart_out:
+      - path: <ROOTDIR>/config/run/icon__date_2025-03-01T00-00-00/multifile_restart_atm.mfr
+      finish_status:
+      - path: <ROOTDIR>/config/run/icon__date_2025-03-01T00-00-00/finish_atm.status
+---
 squash_mnt/
 
 === icon_hybrid__date_2025-01-01T00-00-00
@@ -189,3 +264,29 @@ source ./main.sh
 santis_environments.sh (runtime file)
 santis_hiopy_wrapper.sh (runtime file)
 santis_icon_wrapper.sh (runtime file)
+--- sirocco_context.yaml
+task:
+  name: icon_hybrid
+  coordinates:
+    date: '2025-01-01T00:00:00+00:00'
+  run_dir: <ROOTDIR>/config/run/icon_hybrid__date_2025-01-01T00-00-00
+wait_on: []
+components:
+  atm:
+    inputs:
+      dynamics_grid_file:
+      - coordinates: {}
+        path: /TESTS_DATA/grid.nc
+    outputs:
+      output_streams:
+      - path: <ROOTDIR>/config/run/icon_hybrid__date_2025-01-01T00-00-00/atm_2d
+      - path: <ROOTDIR>/config/run/icon_hybrid__date_2025-01-01T00-00-00/atm_3d_pl
+  oce:
+    inputs:
+      dynamics_grid_file:
+      - coordinates: {}
+        path: /TESTS_DATA/ocean_grid.nc
+    outputs:
+      finish_status:
+      - path: <ROOTDIR>/config/run/icon_hybrid__date_2025-01-01T00-00-00/finish_oce.status
+---
