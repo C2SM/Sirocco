@@ -224,10 +224,10 @@ completed_tasks:
 ---
 # statistics_foo__date_2026-01-01T00-00-00__bar_3.0 -> COMPLETED
 # icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 -> FAILED
+# icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 -> RUNNING
 
 === sirocco continue
 cancel icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 (1004)
-cancel icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 (1005)
 cancel statistics_foo_bar__date_2026-01-01T00-00-00 (1006)
 cancel statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1007)
 cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1008)
@@ -252,6 +252,7 @@ front[2]:
   icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1013)
   icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1014)
 cool_down_tasks:
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
 completed_tasks:
   icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
   icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
@@ -261,40 +262,38 @@ completed_tasks:
 === sirocco restart
 cancel icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 (1004)
 submit icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 (1016) after [] [ALL_COMPLETED]
-cancel icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 (1005)
-submit icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 (1017) after [] [ALL_COMPLETED]
 cancel statistics_foo_bar__date_2026-01-01T00-00-00 (1006)
-submit statistics_foo_bar__date_2026-01-01T00-00-00 (1018) after [] [ALL_COMPLETED]
+submit statistics_foo_bar__date_2026-01-01T00-00-00 (1017) after [] [ALL_COMPLETED]
 cancel statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1007)
-submit statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1019) after ['1016', '1017'] [ALL_COMPLETED]
+submit statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1018) after ['1016', '1005'] [ALL_COMPLETED]
 cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1008)
-submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1020) after ['1016'] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1019) after ['1016'] [ALL_COMPLETED]
 cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1009)
-submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1021) after ['1017'] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1020) after ['1005'] [ALL_COMPLETED]
 cancel statistics_foo_bar__date_2026-07-01T00-00-00 (1011)
-submit statistics_foo_bar__date_2026-07-01T00-00-00 (1022) after ['1019'] [ALL_COMPLETED]
+submit statistics_foo_bar__date_2026-07-01T00-00-00 (1021) after ['1018'] [ALL_COMPLETED]
 cancel statistics_foo__date_2027-01-01T00-00-00__bar_3.0 (1012)
-submit statistics_foo__date_2027-01-01T00-00-00__bar_3.0 (1023) after ['1020', '1021'] [ALL_COMPLETED]
+submit statistics_foo__date_2027-01-01T00-00-00__bar_3.0 (1022) after ['1019', '1020'] [ALL_COMPLETED]
 cancel icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1013)
-submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1024) after ['1020'] [ALL_COMPLETED]
+submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1023) after ['1019'] [ALL_COMPLETED]
 cancel icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1014)
-submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1025) after ['1021'] [ALL_COMPLETED]
-submit Sirocco_continue (1026) after ['1016', '1017', '1018'] [ANY]
+submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1024) after ['1020'] [ALL_COMPLETED]
+submit Sirocco_continue (1025) after ['1016', '1005', '1017'] [ANY]
 status: CONTINUE
---- state (continuation job 1026)
+--- state (continuation job 1025)
 front[0]:
   icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
-  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1017)
-  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1018)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1017)
 front[1]:
-  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1019)
-  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1020)
-  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1021)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1018)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1019)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1020)
 front[2]:
-  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1022)
-  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1023)
-  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1024)
-  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1025)
+  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1021)
+  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1022)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1023)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1024)
 cool_down_tasks:
 completed_tasks:
   icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)

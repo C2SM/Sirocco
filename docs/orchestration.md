@@ -65,7 +65,7 @@ Each time the continuation task kicks in, it
 
 This loop ends in one of the two following ways:
 
-- **failure**: if a rank 0 task has failed, the continuation task cancels all tasks of the front, marks the workflow as failed and does not submit a new continuation task.
+- **failure**: if a rank 0 task has failed, the continuation task stops the workflow in [cool-down mode](usage/standalone.md#stop), letting the other running rank 0 tasks terminate and canceling all other tasks of the front, marks the workflow as failed and does not submit a new continuation task.
 - **completion**: once all tasks have completed, the front is empty, the workflow is marked as completed and no new continuation task is submitted.
 
 The workflow can also be [stopped](usage/standalone.md#stop) and [restarted](usage/standalone.md#restart) from the command line.

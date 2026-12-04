@@ -181,10 +181,10 @@ completed_tasks:
 ---
 # waiter__date_2026-01-01T00-00-00 -> COMPLETED
 # waiter__date_2026-07-01T00-00-00 -> FAILED
+# biannual_postprocessing__date_2026-01-01T00-00-00 -> RUNNING
 
 === sirocco continue
 cancel waiter__date_2026-07-01T00-00-00 (1004)
-cancel biannual_postprocessing__date_2026-01-01T00-00-00 (1005)
 cancel biannual_postprocessing__date_2026-07-01T00-00-00 (1006)
 cancel waiter__date_2027-01-01T00-00-00 (1007)
 cancel waiter__date_2027-07-01T00-00-00 (1008)
@@ -202,6 +202,7 @@ front[0]:
   biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
 front[1]:
 cool_down_tasks:
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
 completed_tasks:
   icon[date=2026-01-01T00:00:00+00:00] (1001)
   icon[date=2027-01-01T00:00:00+00:00] (1002)
@@ -211,29 +212,27 @@ completed_tasks:
 === sirocco restart
 cancel waiter__date_2026-07-01T00-00-00 (1004)
 submit waiter__date_2026-07-01T00-00-00 (1013) after [] [ALL_COMPLETED]
-cancel biannual_postprocessing__date_2026-01-01T00-00-00 (1005)
-submit biannual_postprocessing__date_2026-01-01T00-00-00 (1014) after [] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2026-07-01T00-00-00 (1006)
-submit biannual_postprocessing__date_2026-07-01T00-00-00 (1015) after [] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-07-01T00-00-00 (1014) after [] [ALL_COMPLETED]
 cancel waiter__date_2027-01-01T00-00-00 (1007)
-submit waiter__date_2027-01-01T00-00-00 (1016) after [] [ALL_COMPLETED]
+submit waiter__date_2027-01-01T00-00-00 (1015) after [] [ALL_COMPLETED]
 cancel waiter__date_2027-07-01T00-00-00 (1008)
-submit waiter__date_2027-07-01T00-00-00 (1017) after [] [ALL_COMPLETED]
+submit waiter__date_2027-07-01T00-00-00 (1016) after [] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2027-01-01T00-00-00 (1009)
-submit biannual_postprocessing__date_2027-01-01T00-00-00 (1018) after [] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2027-01-01T00-00-00 (1017) after [] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2027-07-01T00-00-00 (1010)
-submit biannual_postprocessing__date_2027-07-01T00-00-00 (1019) after [] [ALL_COMPLETED]
-submit Sirocco_continue (1020) after ['1013', '1014', '1015', '1016', '1017', '1018', '1019'] [ANY]
+submit biannual_postprocessing__date_2027-07-01T00-00-00 (1018) after [] [ALL_COMPLETED]
+submit Sirocco_continue (1019) after ['1013', '1005', '1014', '1015', '1016', '1017', '1018'] [ANY]
 status: CONTINUE
---- state (continuation job 1020)
+--- state (continuation job 1019)
 front[0]:
   waiter[date=2026-07-01T00:00:00+00:00] (1013)
-  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1014)
-  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1015)
-  waiter[date=2027-01-01T00:00:00+00:00] (1016)
-  waiter[date=2027-07-01T00:00:00+00:00] (1017)
-  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1018)
-  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1019)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1014)
+  waiter[date=2027-01-01T00:00:00+00:00] (1015)
+  waiter[date=2027-07-01T00:00:00+00:00] (1016)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1017)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1018)
 front[1]:
 cool_down_tasks:
 completed_tasks:

@@ -108,7 +108,7 @@ Configuration directory after the workflow completed.
 
 #### Troubleshooting
 
-In the case of a failing task, the [continuation task](../orchestration.md#front-propagation) cancels all other tasks of the front and marks the workflow as failed. If needed, the workflow can later be restarted via `sirocco restart`.
+In the case of a failing task, the [continuation task](../orchestration.md#front-propagation) stops the workflow in [cool-down mode](#stop), letting the other running tasks terminate, and marks the workflow as failed. If needed, the workflow can later be restarted via `sirocco restart`, which picks up the tasks that kept running.
 
 Sirocco is also designed so that any workflow task can be re-submitted interactively, so not as part of the workflow, for testing or troubleshooting purposes.
 

@@ -413,8 +413,9 @@ class StandaloneEngine:
             self.log_task(task, "COMPLETED", status="COMPLETED")
         if failed_task is not None:
             self.log_task(failed_task, "FAILED", status="FAILED")
-            self.cancel_all_tasks(mode="cancel")
-            self.logger.info(f"All workflow tasks canceled because {failed_task.label} failed")  # noqa: G004
+            # Stop gracefully, as `sirocco stop --cool-down` does, so that `restart` picks up running tasks
+            self.cancel_all_tasks(mode="cool-down")
+            self.logger.info(f"Workflow stopped in cool-down mode because {failed_task.label} failed")  # noqa: G004
             self.status = WorkflowStatus.FAILED
             return
 
