@@ -143,7 +143,6 @@ class PluginHandler[T: core.Task](ABC):
                 "inputs": {
                     port: [
                         {
-                            "name": data.name,
                             "path": str(self.data_paths[data]),
                             "coordinates": self._serialize_coordinates(data.coordinates),
                         }
@@ -152,7 +151,7 @@ class PluginHandler[T: core.Task](ABC):
                     for port, input_data in component.inputs.items()
                 },
                 "outputs": {
-                    port: [{"name": data.name, "path": str(self.data_paths[data])} for data in output_data]
+                    port: [{"path": str(self.data_paths[data])} for data in output_data]
                     for port, output_data in component.outputs.items()
                 },
             }

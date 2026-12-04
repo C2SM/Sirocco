@@ -22,7 +22,7 @@ The file contains:
 - `wait_on`: task dependencies, each containing its name, coordinates, and run directory. Dependencies implied by inputs are not included here.
 - `inputs` and `outputs` for shell tasks, or `components` for ICON tasks, as described below.
 
-Input and output ports map to lists of data objects. Each input has its name, resolved absolute path, and coordinates. Each output has its name and resolved absolute path; its coordinates match `task.coordinates` and are therefore ommitted.
+Input and output ports map to lists of data objects. Each input has its resolved absolute path and coordinates. Each output has its resolved absolute path; its coordinates match `task.coordinates` and are therefore omitted.
 
 ### Shell tasks
 
@@ -39,28 +39,24 @@ task:
   run_dir: /workflow/run/statistics-foo-bar1.5
 inputs:
   in:
-    - name: processed
-      path: /workflow/run/post-proc-foo0-bar1.5/processed_output
+    - path: /workflow/run/post-proc-foo0-bar1.5/processed_output
       coordinates:
         date: '2026-01-01T00:00:00+00:00'
         bar: 1.5
         foo: 0
-    - name: processed
-      path: /workflow/run/post-proc-foo1-bar1.5/processed_output
+    - path: /workflow/run/post-proc-foo1-bar1.5/processed_output
       coordinates:
         date: '2026-01-01T00:00:00+00:00'
         bar: 1.5
         foo: 1
-    - name: processed
-      path: /workflow/run/post-proc-foo2-bar1.5/processed_output
+    - path: /workflow/run/post-proc-foo2-bar1.5/processed_output
       coordinates:
         date: '2026-01-01T00:00:00+00:00'
         bar: 1.5
         foo: 2
 outputs:
   out:
-    - name: stat foo
-      path: /workflow/run/statistics-foo-bar1.5/stat_foo
+    - path: /workflow/run/statistics-foo-bar1.5/stat_foo
 wait_on: []
 ```
 
@@ -81,13 +77,11 @@ components:
     inputs: {}
     outputs:
       restart_out:
-        - name: atm_restart
-          path: /workflow/run/icon-task/multifile_restart_atm.mfr
+        - path: /workflow/run/icon-task/multifile_restart_atm.mfr
   ocean:
     inputs: {}
     outputs:
       restart_out:
-        - name: ocean_restart
-          path: /workflow/run/icon-task/multifile_restart_ocean.mfr
+        - path: /workflow/run/icon-task/multifile_restart_ocean.mfr
 wait_on: []
 ```
