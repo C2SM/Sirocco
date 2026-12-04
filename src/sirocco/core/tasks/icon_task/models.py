@@ -23,6 +23,7 @@ class IconModel:
     master_namelist_block: f90nml.Namelist
     namelist: NamelistFile
     model_type: ModelType
+    restart_link_names: list[str] = field(init=False, repr=False)
     _min_rank: int = field(init=False)
     _max_rank: int = field(init=False)
 
