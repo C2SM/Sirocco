@@ -171,10 +171,12 @@ def run_scenario(sim: Simulation, scenario: Literal["complete", "fail", "stop_ca
         if not engine.front[0]:
             return
         if scenario == "fail" and step == FAIL_STEP:
-            # One task completes and the next one fails before the same continuation (#316)
-            completed, failed = engine.front[0][:2]
+            # One task completes and the next one fails before the same continuation (#316). A third
+            # one still runs: the failure stops the workflow in cool-down mode and restart picks it up.
+            completed, failed, running = engine.front[0][:3]
             sim.set_status(engine, completed, TaskStatus.COMPLETED)
             sim.set_status(engine, failed, TaskStatus.FAILED)
+            sim.set_status(engine, running, TaskStatus.RUNNING)
             sim.command("continue")
             sim.command("restart")
             return
