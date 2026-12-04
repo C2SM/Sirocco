@@ -117,6 +117,10 @@ or
 
 depending on whether `port_name_2` links data or not.
 
+## Context file
+
+For standalone shell tasks Sirocco writes a `sirocco_context.yaml` file containing task coordinates, resolved input/output paths, and explicit dependencies. See [Task context file](plugins.md#context-file) for the shared format and a [parameterized shell example](plugins.md#shell-tasks).
+
 ## Exported variables
 
 Before invoking the task `command` in the submitted run script, some environment variables are exported to provide context information or propagate information provided in the configuration file.
@@ -126,6 +130,6 @@ Before invoking the task `command` in the submitted run script, some environment
 - `PROCS_PER_NODE`: if provided, [number of requested MPI processes per node](../configuration/tasks.md#procs_per_node)
 - `CORES_PER_PROC`: if provided, [number of requested cores per MPI process](../configuration/tasks.md#cores_per_proc)
 
-!!! failure "Parameter values not exported yet"
+!!! warning "Parameter values not exported yet"
 
-    The values of the [parameters](../configuration/parameters.md) of a task instance are not exported yet, so that tasks cannot adapt their behavior to them for now.
+    The values of the [parameters](../configuration/parameters.md) of a task instance are not exported as environment variables for now, instead they are available in the context file under `task.coordinates`.

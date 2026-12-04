@@ -49,6 +49,10 @@ cycles:
 ```
 Each of the models listed in `icon_master.namelist` must have a corresponding component specified. So `atm`, `ocean` and `land` in this example. On top of these, a special and optional `master` component is available to host ports that are not specifically linked to a component, like [basic input linking](../configuration/cycles.md#special-input-linking-ports). Note that the `link` and `link_content` ports as well as [`squash`](#squash) are only available in the `master` component.
 
+## Context file
+
+For standalone ICON tasks, Sirocco writes a `sirocco_context.yaml` file after runtime files and namelists have been prepared. See [Task context file](plugins.md#context-file) for the shared format and an [ICON component example](plugins.md#icon-tasks).
+
 ## Ports
 
 Contrary to Shell tasks, ICON task ports are pre-defined. Listed below are the currently supported ones. The typical associated action is adapting namelists to reflect an input data path or linking input data in the task run directory.

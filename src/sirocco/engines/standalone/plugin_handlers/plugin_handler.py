@@ -20,10 +20,14 @@ import shutil
 import types
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, get_args, get_origin
+
+from ruamel.yaml import YAML
 
 from sirocco import core
 from sirocco.parsing import cycling
+from sirocco.parsing.yaml_data_models import ConfigCycleTask
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,6 +44,7 @@ class PluginHandler[T: core.Task](ABC):
     # Submission settings
     submit_filename: ClassVar[str] = "run_script.sh"
     stdouterr_filename: ClassVar[str] = "run_script.%j.o"
+    context_filename: ClassVar[str] = "sirocco_context.yaml"
     clean_up_rundir: ClassVar[bool] = True  # Wipe the run directory before preparing it
     scheduler_uenv: ClassVar[bool] = True  # Let the scheduler start the job in the task uenv and view
 
@@ -108,6 +113,60 @@ class PluginHandler[T: core.Task](ABC):
             shutil.rmtree(rundir, ignore_errors=True)
         rundir.mkdir(parents=True, exist_ok=True)
         self.prepare_rundir_content()
+        # Don't build context file for internal continuation task.
+        if self.task.components:
+            self.write_context_file()
+
+    @staticmethod
+    def _serialize_coordinates(coordinates: dict[str, Any]) -> dict[str, Any]:
+        return {key: value.isoformat() if isinstance(value, datetime) else value for key, value in coordinates.items()}
+
+    def write_context_file(self) -> None:
+        """Write resolved task metadata after preparation in the existing run directory."""
+        context_dict: dict[str, Any] = {
+            "task": {
+                "name": self.task.name,
+                "coordinates": self._serialize_coordinates(self.task.coordinates),
+                "run_dir": str(self.get_rundir()),
+            },
+            "wait_on": [
+                {
+                    "name": task.name,
+                    "coordinates": self._serialize_coordinates(task.coordinates),
+                    "run_dir": str(self.data_paths.task_handlers[task].get_rundir()),
+                }
+                for task in self.task.wait_on
+            ],
+        }
+        components = {
+            name: {
+                "inputs": {
+                    port: [
+                        {
+                            "name": data.name,
+                            "path": str(self.data_paths[data]),
+                            "coordinates": self._serialize_coordinates(data.coordinates),
+                        }
+                        for data in input_data
+                    ]
+                    for port, input_data in component.inputs.items()
+                },
+                "outputs": {
+                    port: [{"name": data.name, "path": str(self.data_paths[data])} for data in output_data]
+                    for port, output_data in component.outputs.items()
+                },
+            }
+            for name, component in self.task.components.items()
+        }
+        if list(components) == [ConfigCycleTask.__SINGLE_COMPONENT_NAME__]:
+            context_dict.update(components[ConfigCycleTask.__SINGLE_COMPONENT_NAME__])
+        else:
+            context_dict["components"] = components
+
+        yaml = YAML(typ="safe")
+        yaml.default_flow_style = False
+        with (self.get_rundir() / self.context_filename).open("w", encoding="utf-8") as context_file:
+            yaml.dump(context_dict, context_file)
 
     def get_sirocco_environment_lines(self) -> list[str]:
         # TODO: Add parameters
