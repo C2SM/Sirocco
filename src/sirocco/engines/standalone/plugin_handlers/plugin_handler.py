@@ -143,8 +143,8 @@ class PluginHandler[T: core.Task](ABC):
                 "inputs": {
                     port: [
                         {
-                            "path": str(self.data_paths[data]),
                             "coordinates": self._serialize_coordinates(data.coordinates),
+                            "path": str(self.data_paths[data]),
                         }
                         for data in input_data
                     ]
@@ -164,6 +164,8 @@ class PluginHandler[T: core.Task](ABC):
 
         yaml = YAML(typ="safe")
         yaml.default_flow_style = False
+        yaml.representer.sort_base_mapping_type_on_output = False  # Keep insertion order
+        yaml.width = 4096  # Don't fold long paths
         with (self.get_rundir() / self.context_filename).open("w", encoding="utf-8") as context_file:
             yaml.dump(context_dict, context_file)
 

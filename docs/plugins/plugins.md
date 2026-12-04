@@ -37,27 +37,27 @@ task:
     date: '2026-01-01T00:00:00+00:00'
     bar: 1.5
   run_dir: /workflow/run/statistics-foo-bar1.5
+wait_on: []
 inputs:
   in:
-    - path: /workflow/run/post-proc-foo0-bar1.5/processed_output
-      coordinates:
+    - coordinates:
         date: '2026-01-01T00:00:00+00:00'
         bar: 1.5
         foo: 0
-    - path: /workflow/run/post-proc-foo1-bar1.5/processed_output
-      coordinates:
+      path: /workflow/run/post-proc-foo0-bar1.5/processed_output
+    - coordinates:
         date: '2026-01-01T00:00:00+00:00'
         bar: 1.5
         foo: 1
-    - path: /workflow/run/post-proc-foo2-bar1.5/processed_output
-      coordinates:
+      path: /workflow/run/post-proc-foo1-bar1.5/processed_output
+    - coordinates:
         date: '2026-01-01T00:00:00+00:00'
         bar: 1.5
         foo: 2
+      path: /workflow/run/post-proc-foo2-bar1.5/processed_output
 outputs:
   out:
     - path: /workflow/run/statistics-foo-bar1.5/stat_foo
-wait_on: []
 ```
 
 ### ICON tasks
@@ -72,6 +72,7 @@ task:
   coordinates:
     date: '2026-01-01T00:00:00+00:00'
   run_dir: /workflow/run/icon-task
+wait_on: []
 components:
   atm:
     inputs: {}
@@ -83,5 +84,4 @@ components:
     outputs:
       restart_out:
         - path: /workflow/run/icon-task/multifile_restart_ocean.mfr
-wait_on: []
 ```
