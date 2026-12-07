@@ -253,14 +253,12 @@ class Lock:
 class Transaction:
     """One command changing a workflow, holding its lock
 
-    Created by `begin`. `state` is the committed state, read under the lock (`None` before
-    `start`), and `committed` the state committed by this transaction, if any.
+    Created by `begin`. `state` is the committed state, read under the lock (`None` before `start`).
     """
 
     run_root: Path
     holder: LockHolder
     state: WorkflowState | None
-    committed: WorkflowState | None = None
 
     @property
     def state_file(self) -> Path:
@@ -324,7 +322,7 @@ class Transaction:
             },
         )
         committed.write(self.state_file)
-        self.state = self.committed = committed
+        self.state = committed
         return committed
 
     def discard_state(self) -> None:
