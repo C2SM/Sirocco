@@ -119,7 +119,7 @@ class HolderProcess:
     start: str | None  # see `process_start`
 
     @classmethod
-    def current(cls) -> Self:
+    def from_current_process(cls) -> Self:
         return cls(host=socket.gethostname(), pid=os.getpid(), start=process_start(os.getpid()))
 
     def liveness(self) -> Liveness:
@@ -143,7 +143,7 @@ class HolderJob:
     jobid: str
 
     @classmethod
-    def current(cls) -> Self | None:
+    def from_current_process(cls) -> Self | None:
         """Job of the current process if started by a Sirocco job script (see `Scheduler.current_jobid()`)"""
         if (jobid := Scheduler.current_jobid()) is None or (scheduler := Scheduler.current_scheduler()) is None:
             return None
@@ -178,14 +178,14 @@ class LockHolder:
     sirocco_version: str
 
     @classmethod
-    def current(cls, command: str, transaction: str | None = None) -> Self:
+    def from_current_process(cls, command: str, transaction: str | None = None) -> Self:
         """Holder for the current process, running `command` as `transaction` (new id if not given)"""
         return cls(
             id=uuid.uuid4().hex,
             transaction=transaction or uuid.uuid4().hex,
             command=command,
-            process=HolderProcess.current(),
-            job=HolderJob.current(),
+            process=HolderProcess.from_current_process(),
+            job=HolderJob.from_current_process(),
             started_at=datetime.now(UTC).isoformat(timespec="seconds"),
             sirocco_version=sirocco.__version__,
         )
@@ -282,30 +282,30 @@ class Transaction:
         """
         lock = Lock(path=run_root / CONTROL_DIR_NAME / LOCK_FILE_NAME)
         lock.path.parent.mkdir(parents=True, exist_ok=True)
-        holder = LockHolder.current(command, transaction)
+        candidate_holder = LockHolder.from_current_process(command, transaction)
         deadline = time.monotonic() + wait
         pause = 1.0
         waiting_for: str | None = None
-        while not lock.try_acquire(holder):
-            if (other := lock.read()) is None:
+        while not lock.try_acquire(candidate_holder):
+            if (existing_holder := lock.read()) is None:
                 continue  # Released in the meantime
-            if (liveness := other.liveness()) is Liveness.DEAD:
+            if (liveness := existing_holder.liveness()) is Liveness.DEAD:
                 msg = (
-                    f"The workflow lock {lock.path} was left by {other.describe()}, which no longer runs. "
+                    f"The workflow lock {lock.path} was left by {existing_holder.describe()}, which no longer runs. "
                     "Make sure none of the jobs it may have submitted is left, then remove the lock."
                 )
                 raise CommandOutcome(Outcome.NEEDS_RECOVERY, msg)
             if (remaining := deadline - time.monotonic()) <= 0:
-                msg = f"The workflow is busy with {other.describe()} ({liveness.value}), please retry later."
+                msg = f"The workflow is busy with {existing_holder.describe()} ({liveness.value}), please retry later."
                 raise CommandOutcome(Outcome.BUSY, msg)
-            if logger is not None and waiting_for != other.id:
-                logger.info(f"Waiting for {other.describe()} to finish ...")  # noqa: G004
-                waiting_for = other.id
+            if logger is not None and waiting_for != existing_holder.id:
+                logger.info(f"Waiting for {existing_holder.describe()} to finish ...")  # noqa: G004
+                waiting_for = existing_holder.id
             time.sleep(min(pause, remaining))
             pause = min(2 * pause, MAX_WAIT_STEP)
         try:
             # Read again under the lock: another transaction may have committed while waiting
-            yield cls(run_root=run_root, holder=holder, state=WorkflowState.read(run_root / STATE_FILE_NAME))
+            yield cls(run_root=run_root, holder=candidate_holder, state=WorkflowState.read(run_root / STATE_FILE_NAME))
         finally:
             lock.release()
 

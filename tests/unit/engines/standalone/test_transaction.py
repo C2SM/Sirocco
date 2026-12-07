@@ -119,7 +119,7 @@ def test_retries_sharing_a_transaction_id(tmp_path):
 
 
 def test_lock_left_by_dead_process(tmp_path):
-    holder = LockHolder.current("continue")
+    holder = LockHolder.from_current_process("continue")
     holder = replace(holder, process=replace(holder.process, pid=dead_pid(), start="other-boot:0"))
     place_lock(tmp_path, holder)
     with (
@@ -133,7 +133,7 @@ def test_lock_left_by_dead_process(tmp_path):
 
 def try_lock(path: Path, start: Event, results: multiprocessing.Queue) -> None:
     start.wait()
-    results.put(Lock(path=path).try_acquire(LockHolder.current("start")))
+    results.put(Lock(path=path).try_acquire(LockHolder.from_current_process("start")))
 
 
 def test_lock_race(tmp_path):
@@ -164,13 +164,13 @@ def test_lock_race(tmp_path):
 def test_holder_on_another_host(job, status, liveness, status_scheduler):
     if status is not None:
         status_scheduler.statuses["12"] = status
-    holder = LockHolder.current("continue")
+    holder = LockHolder.from_current_process("continue")
     holder = replace(holder, process=replace(holder.process, host="another-host"), job=job)
     assert holder.liveness() == liveness
 
 
 def test_holder_on_this_host():
-    process = HolderProcess.current()
+    process = HolderProcess.from_current_process()
     assert process.liveness() == Liveness.ALIVE
     assert replace(process, pid=dead_pid()).liveness() == Liveness.DEAD
     if process.start is not None:  # Linux: a reused pid has another start
@@ -182,7 +182,7 @@ def test_job_holder(monkeypatch):
     """Only a process started by a Sirocco job script records a job"""
     monkeypatch.setenv(JOBID_ENV_VAR, "12")
     monkeypatch.setenv(SCHEDULER_ENV_VAR, "status")
-    assert LockHolder.current("continue").job == HolderJob(scheduler="status", jobid="12")
+    assert LockHolder.from_current_process("continue").job == HolderJob(scheduler="status", jobid="12")
 
 
 def test_commits(tmp_path):
