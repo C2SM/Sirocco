@@ -14,6 +14,10 @@ class RankInfo(TypedDict):
 def allocate_tasks_from_weights(n_tot_tasks: int, weights: dict[str, int]) -> dict[str, int]:
     """Allocate a total number of tasks to components according to weights"""
 
+    if n_tot_tasks < len(weights):
+        msg = f"{n_tot_tasks} task(s) to allocate, at least one per component ({len(weights)}) required"
+        raise ValueError(msg)
+
     # Compute ideal target float tasks nuber and keep only integer part
     tot_weight = sum(weights.values())
     float_tasks = {comp: n_tot_tasks * w / tot_weight for comp, w in weights.items()}

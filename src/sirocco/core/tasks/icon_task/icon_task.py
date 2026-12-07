@@ -229,9 +229,6 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
     def allocate_exe_ranks(
         self, min_rank: int, compute_procs: int, exe: yaml_data_models.ConfigIconExe, target: Literal["cpu", "gpu"]
     ) -> int:
-        if compute_procs < len(exe.procs):
-            msg = f"{self.label}: insufficient compute procs for {target} models after reserving I/O processes"
-            raise ValueError(msg)
         compute_weights: dict[str, int] = {name: exe_proc.compute_weight for name, exe_proc in exe.procs.items()}
 
         for model_name, n_compute_procs in allocate_tasks_from_weights(compute_procs, compute_weights).items():

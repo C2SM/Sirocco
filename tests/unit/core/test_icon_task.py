@@ -82,6 +82,13 @@ def test_invalid_restart_mode(config_paths, mode, writers, match):
 
 
 @pytest.mark.parametrize("config_case", ["restart"])
+def test_io_procs_leave_no_compute_procs(config_paths):
+    """I/O procs sharing the nodes with compute procs must leave room for at least one compute proc per model"""
+    with pytest.raises(ValueError, match=re.escape("0 task(s) to allocate, at least one per component (1) required")):
+        Workflow.from_config_path(config_paths["dir"], template_context={"RESTART_MODE": "async", "RESTART_PROCS": 8})
+
+
+@pytest.mark.parametrize("config_case", ["restart"])
 @pytest.mark.parametrize(("mode", "writers"), [("unknown", 0), ("joint procs multifile", 1)])
 def test_restart_mode_ignored_without_restart_ports(config_paths, mode, writers):
     """Sirocco does not handle the restarts of models without restart ports, so their restart mode is not checked"""
