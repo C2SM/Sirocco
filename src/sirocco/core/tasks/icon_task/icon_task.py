@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 from sirocco.core.graph_items import Task
 from sirocco.core.namelistfile import NamelistFile
 from sirocco.core.tasks.icon_task.models import IconModel, ModelType
-from sirocco.core.tasks.icon_task.ports import restart_in_port
+from sirocco.core.tasks.icon_task.ports import ocean_restart_init_port, restart_in_port, restart_out_port
 from sirocco.core.tasks.icon_task.restart import restart_link_names, restart_mode
 from sirocco.core.tasks.icon_task.task_distribution import (
     RankInfo,
@@ -281,8 +281,14 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
                 raise ValueError(msg)
 
     def configure_restarts(self) -> None:
-        """Set restart names once and validate settings and I/O counts."""
+        """Set restart names once and validate settings and I/O counts.
+
+        Only models declaring a restart port are concerned: Sirocco does not handle the restarts of other models.
+        """
+        restart_ports = {port.port_name for port in (restart_in_port, restart_out_port, ocean_restart_init_port)}
         for model in self.master_models.values():
+            if restart_ports.isdisjoint(chain(model.inputs, model.outputs)):
+                continue
             try:
                 self._set_model_restart_link_names(model)
                 self._validate_model_restart_ports(model)

@@ -78,3 +78,17 @@ def test_invalid_restart_mode(config_paths, mode, writers, match):
         Workflow.from_config_path(
             config_paths["dir"], template_context={"RESTART_MODE": mode, "RESTART_PROCS": writers}
         )
+
+
+@pytest.mark.parametrize("config_case", ["restart"])
+@pytest.mark.parametrize(("mode", "writers"), [("unknown", 0), ("joint procs multifile", 1)])
+def test_restart_mode_ignored_without_restart_ports(config_paths, mode, writers):
+    """Sirocco does not handle the restarts of models without restart ports, so their restart mode is not checked"""
+    config_file = config_paths["dir"] / "sirocco.yaml"
+    config = config_file.read_text()
+    restart_ports = config[config.index("                inputs:\n") : config.index("tasks:\n  - SIROCCO")]
+    config_file.write_text(config.replace("              atm:\n" + restart_ports, "              atm: {}\n"))
+    wf = Workflow.from_config_path(
+        config_paths["dir"], template_context={"RESTART_MODE": mode, "RESTART_PROCS": writers}
+    )
+    assert all(not task.models["atm"].inputs and not task.models["atm"].outputs for task in wf.tasks)
