@@ -83,6 +83,10 @@ class FakeScheduler(Scheduler):
         dependency_type: DEPENDENCY_TYPE_T = "ALL_COMPLETED",
     ) -> str:
         task = task_handler.task
+        # Worst case of Slurm forgetting finished jobs after `MinJobAge`: forgotten at once
+        if completed := [jobid for jobid in parent_ids if self.cluster.status[jobid] == TaskStatus.COMPLETED]:
+            msg = f"{task.label}: dependency on completed jobs {completed}: Job dependency problem"
+            raise RuntimeError(msg)
         jobid = str(self.cluster.next_jobid)
         self.cluster.next_jobid += 1
         self.cluster.status[jobid] = TaskStatus.WAITING
@@ -164,7 +168,9 @@ class Simulation:
         self.cluster.status[engine.jobids[task]] = status
 
 
-def run_scenario(sim: Simulation, scenario: Literal["complete", "fail", "stop_cancel", "cool_down_fail"]) -> None:
+def run_scenario(
+    sim: Simulation, scenario: Literal["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete"]
+) -> None:
     sim.command("start")
     for step in range(MAX_STEPS):
         engine = sim.loaded_engine()
@@ -184,13 +190,15 @@ def run_scenario(sim: Simulation, scenario: Literal["complete", "fail", "stop_ca
             sim.set_status(engine, task, TaskStatus.COMPLETED)
         sim.command("continue")
         if scenario != "fail" and step == STOP_STEP:
-            # Stop while one task is running, then restart. In `cool_down_fail`, the task left
-            # running by the cool-down stop fails before the restart.
+            # Stop while one task is running, then restart. In `cool_down_fail` and `cool_down_complete`,
+            # the task left running by the cool-down stop fails or completes before the restart.
             engine = sim.loaded_engine()
             sim.set_status(engine, engine.front[0][0], TaskStatus.RUNNING)
             sim.command("stop", mode="cancel" if scenario == "stop_cancel" else "cool-down")
             if scenario == "cool_down_fail":
                 sim.set_status(engine, engine.front[0][0], TaskStatus.FAILED)
+            elif scenario == "cool_down_complete":
+                sim.set_status(engine, engine.front[0][0], TaskStatus.COMPLETED)
             sim.command("restart")
     pytest.fail(f"workflow not completed after {MAX_STEPS} steps")
 
@@ -223,7 +231,7 @@ def check_reference(text: str, reference: Path, pytestconfig: pytest.Config) -> 
         pytest.fail(f"Output differs from {reference}. New output dumped to {new_path}.")
 
 
-@pytest.mark.parametrize("scenario", ["complete", "fail", "stop_cancel", "cool_down_fail"])
+@pytest.mark.parametrize("scenario", ["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete"])
 @pytest.mark.parametrize(("case", "front_depth"), ORCHESTRATION_CASES)
 def test_orchestration(case, front_depth, scenario, tmp_path, test_rootdir, monkeypatch, pytestconfig):
     sim = simulation(case, tmp_path, test_rootdir, monkeypatch, front_depth)
