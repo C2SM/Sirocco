@@ -13,7 +13,7 @@ Read-only commands never take the lock: the state file is always complete.
 
 The lock is the file `run/.sirocco/lock`. It is created with its content in one step, by hard
 linking a fully written temporary file, so it is never seen empty or half written. It holds a
-`HolderRecord`, from which other processes tell, without clocks, whether its holder is still
+`LockHolder`, from which other processes tell, without clocks, whether its holder is still
 alive. Nothing takes over a lock automatically: a lock left by a dead holder is reported.
 """
 
@@ -166,10 +166,10 @@ class HolderJob:
 
 
 @dataclass(kw_only=True, frozen=True)
-class HolderRecord:
+class LockHolder:
     """Who holds the lock and why"""
 
-    holder: str  # unique id of this acquisition
+    id: str  # unique id of this acquisition
     transaction: str  # transaction id, shared by retries of the same request: never decides who holds the lock
     command: str
     process: HolderProcess
@@ -179,9 +179,9 @@ class HolderRecord:
 
     @classmethod
     def current(cls, command: str, transaction: str | None = None) -> Self:
-        """Record of the current process, running `command` as `transaction` (new id if not given)"""
+        """Holder for the current process, running `command` as `transaction` (new id if not given)"""
         return cls(
-            holder=uuid.uuid4().hex,
+            id=uuid.uuid4().hex,
             transaction=transaction or uuid.uuid4().hex,
             command=command,
             process=HolderProcess.current(),
@@ -192,7 +192,7 @@ class HolderRecord:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Record from its `asdict` form"""
+        """Holder from its `asdict` form"""
         job = data.pop("job")
         return cls(
             process=HolderProcess(**data.pop("process")),
@@ -221,11 +221,11 @@ class Lock:
 
     path: Path
 
-    def try_acquire(self, record: HolderRecord) -> bool:
-        """Create the lock holding `record`, `False` if it is held already"""
-        tmp_path = self.path.with_name(f"{record.holder}.tmp")
+    def try_acquire(self, holder: LockHolder) -> bool:
+        """Create the lock held by `holder`, `False` if it is held already"""
+        tmp_path = self.path.with_name(f"{holder.id}.tmp")
         with tmp_path.open("w") as stream:
-            json.dump(asdict(record), stream)
+            json.dump(asdict(holder), stream)
             stream.flush()
             os.fsync(stream.fileno())
         try:
@@ -238,10 +238,10 @@ class Lock:
         finally:
             tmp_path.unlink()
 
-    def read(self) -> HolderRecord | None:
-        """Record of the current holder, `None` if the lock is free"""
+    def read(self) -> LockHolder | None:
+        """Current holder of the lock, `None` if the lock is free"""
         try:
-            return HolderRecord.from_dict(json.loads(self.path.read_text()))
+            return LockHolder.from_dict(json.loads(self.path.read_text()))
         except FileNotFoundError:
             return None
 
@@ -258,7 +258,7 @@ class Transaction:
     """
 
     run_root: Path
-    record: HolderRecord
+    holder: LockHolder
     state: WorkflowState | None
     committed: WorkflowState | None = None
 
@@ -284,30 +284,30 @@ class Transaction:
         """
         lock = Lock(path=run_root / CONTROL_DIR_NAME / LOCK_FILE_NAME)
         lock.path.parent.mkdir(parents=True, exist_ok=True)
-        record = HolderRecord.current(command, transaction)
+        holder = LockHolder.current(command, transaction)
         deadline = time.monotonic() + wait
         pause = 1.0
         waiting_for: str | None = None
-        while not lock.try_acquire(record):
-            if (holder := lock.read()) is None:
+        while not lock.try_acquire(holder):
+            if (other := lock.read()) is None:
                 continue  # Released in the meantime
-            if (liveness := holder.liveness()) is Liveness.DEAD:
+            if (liveness := other.liveness()) is Liveness.DEAD:
                 msg = (
-                    f"The workflow lock {lock.path} was left by {holder.describe()}, which no longer runs. "
+                    f"The workflow lock {lock.path} was left by {other.describe()}, which no longer runs. "
                     "Make sure none of the jobs it may have submitted is left, then remove the lock."
                 )
                 raise CommandOutcome(Outcome.NEEDS_RECOVERY, msg)
             if (remaining := deadline - time.monotonic()) <= 0:
-                msg = f"The workflow is busy with {holder.describe()} ({liveness.value}), please retry later."
+                msg = f"The workflow is busy with {other.describe()} ({liveness.value}), please retry later."
                 raise CommandOutcome(Outcome.BUSY, msg)
-            if logger is not None and waiting_for != holder.holder:
-                logger.info(f"Waiting for {holder.describe()} to finish ...")  # noqa: G004
-                waiting_for = holder.holder
+            if logger is not None and waiting_for != other.id:
+                logger.info(f"Waiting for {other.describe()} to finish ...")  # noqa: G004
+                waiting_for = other.id
             time.sleep(min(pause, remaining))
             pause = min(2 * pause, MAX_WAIT_STEP)
         try:
             # Read again under the lock: another transaction may have committed while waiting
-            yield cls(run_root=run_root, record=record, state=WorkflowState.read(run_root / STATE_FILE_NAME))
+            yield cls(run_root=run_root, holder=holder, state=WorkflowState.read(run_root / STATE_FILE_NAME))
         finally:
             lock.release()
 
@@ -318,8 +318,8 @@ class Transaction:
             run=(self.state.run if self.state is not None else None) or uuid.uuid4().hex,
             revision=(self.state.revision if self.state is not None else 0) + 1,
             committed_by={
-                "transaction": self.record.transaction,
-                "command": self.record.command,
+                "transaction": self.holder.transaction,
+                "command": self.holder.command,
                 "time": datetime.now(UTC).isoformat(timespec="seconds"),
             },
         )

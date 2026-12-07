@@ -44,9 +44,9 @@ A `Transaction` (`engines/standalone/transaction.py`) owns the lock, the journal
 | Path | Role |
 |---|---|
 | `run/state.yaml` | committed state |
-| `run/.sirocco/lock` | lock, holding the record of its holder |
+| `run/.sirocco/lock` | lock, describing its holder |
 | `run/.sirocco/journal` | submissions of the running, or of a failed, transaction |
-| `run/.sirocco/<holder>.claim` | claim of a recovery on a stale lock |
+| `run/.sirocco/<holder id>.claim` | claim of a recovery on a stale lock |
 
 A transaction rolls back to the last committed state rather than rolling forward from where it failed. Until the commit, everything a transaction changes lives in memory, except its effects on the scheduler, which the journal records. Undoing them costs at most one front of cancelled submissions, which the next transactions submit again. What the transaction observed (completed tasks) is observed again, since the scheduler still reports it.
 
@@ -57,20 +57,20 @@ Alternatives considered:
 
 ### Lock
 
-The lock is the file `run/.sirocco/lock`. Its path only depends on the config directory, so it can be taken before the config is parsed. It is created with its content in one step: the holder record is written to a temporary file with a unique name, flushed (`fsync`), then hard linked to the lock path. The link fails if the lock exists, atomically on local, parallel and network file systems, so the lock file is never seen empty or half written. NFS can report a lost reply to a successful link as a failure, so after a failed link the acquirer checks whether its temporary file got a second link (`st_nlink == 2`). Releasing the lock removes the file.
+The lock is the file `run/.sirocco/lock`. Its path only depends on the config directory, so it can be taken before the config is parsed. It is created with its content in one step: the lock holder is written to a temporary file with a unique name, flushed (`fsync`), then hard linked to the lock path. The link fails if the lock exists, atomically on local, parallel and network file systems, so the lock file is never seen empty or half written. NFS can report a lost reply to a successful link as a failure, so after a failed link the acquirer checks whether its temporary file got a second link (`st_nlink == 2`). Releasing the lock removes the file.
 
-The holder record tells who holds the lock and why:
+The lock holder, written in the lock, tells who holds the lock and why:
 
 | Field | Content |
 |---|---|
-| `holder` | unique id of this acquisition, the name of the temporary file |
+| `id` | unique id of this acquisition, the name of the temporary file |
 | `transaction` | transaction id, generated or given by the caller (a remote control request id). Retries of a request share it, so it never decides who holds the lock |
 | `command` | command and options, e.g. `stop --cool-down` |
 | `process` | process holding the lock: `host`, `pid` and `start`, its start time in clock ticks since boot with the boot id, to rule out a reused pid |
 | `job` | for a process started by a Sirocco job script: `scheduler` and `jobid` |
 | `started_at` | UTC time, for information only |
 | `sirocco_version` | version of the holder |
-| `recovering` | for `recover`: holder record of the transaction being recovered |
+| `recovering` | for `recover`: lock holder of the transaction being recovered |
 | `abandoned` | set by a transaction whose rollback failed, right before it exits |
 
 Only processes started by a job script that Sirocco generated count as job holders: the continuation job and, later, remote control jobs. These scripts export the job id as `SIROCCO_JOBID` (from `SLURM_JOB_ID` for Slurm), which `Scheduler.current_jobid()` reads, and start sirocco with `exec`, so that the process and the job end together. A command run by hand in an interactive allocation is a process holder, even though it inherits the allocation's job id: other commands may run in the same allocation, on other nodes, and the allocation may end before the command.
@@ -89,13 +89,13 @@ Alternatives considered:
 - **`flock` or `fcntl` locks**: depending on mount options, `flock` on Lustre fails or only excludes processes of the same node (`localflock`), without warning. Their release on crash wouldn't spare the recovery anyway: the journal still has to be replayed.
 - **A lease renewed by a heartbeat thread** (first considered): it only helps with unknown holders, and it can't tell a dead process from a paused one (`Ctrl-Z`, a suspended job, a file system hang). Taking over an expired lease would then let two transactions run at once, unless each write checked the lease, which a file system can't do atomically. It also relies on synchronized clocks. As nothing takes over a lock automatically here, it would only spare a `--force` in a rare case.
 - **Mutual exclusion through the scheduler** (Slurm `--dependency=singleton`): Slurm only, and doesn't cover commands run outside jobs.
-- **`mkdir` or `O_EXCL` instead of `link`**: also atomic, but the holder record is written after the lock appears, so others can find a lock without holder. They remain the fallback for file systems without hard links.
+- **`mkdir` or `O_EXCL` instead of `link`**: also atomic, but the lock holder is written after the lock appears, so others can find a lock without holder. They remain the fallback for file systems without hard links.
 
 ### Journal
 
 A transaction records its submissions in `run/.sirocco/journal`, an append-only file of JSON lines, each flushed (`fsync`) before going on:
 
-- a header, before the first submission: the holder record, so that the journal still tells which transaction it belongs to if the lock was removed by hand, and the run and revision of the committed state the transaction started from, its base,
+- a header, before the first submission: the lock holder, so that the journal still tells which transaction it belongs to if the lock was removed by hand, and the run and revision of the committed state the transaction started from, its base,
 - an intent (task label), once the run directory and run script are ready, right before calling the scheduler,
 - the outcome of the call: the job id, or the rejection reported by the scheduler.
 
@@ -175,7 +175,7 @@ Rollback is one procedure, run by the failing transaction itself or, when the pr
    - Otherwise, if the committed state names a continuation job that is finished, or that is the aborted transaction's own job, nothing watches the workflow anymore. It is stopped in [cool-down mode](#cool-down-mode-keeps-what-started), with status `STOPPED` and the reason.
 4. Commit if the state changed, delete the journal, release the lock.
 
-Every step can be repeated: cancelling a finished job is a no-op, and step 3 is recomputed from the committed state and the queue. So the journal and the lock are only removed once all steps succeeded. If the in-process rollback can't complete, e.g. because the scheduler doesn't answer or an intent is unresolved, the transaction leaves both, marks its holder record `abandoned` and ends as `needs recovery`. Rollback only needs the journal, the state file and the scheduler (see [State file](#state-file)).
+Every step can be repeated: cancelling a finished job is a no-op, and step 3 is recomputed from the committed state and the queue. So the journal and the lock are only removed once all steps succeeded. If the in-process rollback can't complete, e.g. because the scheduler doesn't answer or an intent is unresolved, the transaction leaves both, marks itself `abandoned` in the lock and ends as `needs recovery`. Rollback only needs the journal, the state file and the scheduler (see [State file](#state-file)).
 
 | Aborted command | Left behind after rollback |
 |---|---|
@@ -197,7 +197,7 @@ A failed `continue` stops the workflow in cool-down mode rather than failing it:
 
 `--force` accepts what recovery can't check, once the user did: an unknown holder is gone, a stale claim (see below) is abandoned, unresolved intents created no job or their jobs were cancelled by hand. When there is nothing to recover, `recover` is a no-op.
 
-**`sirocco restart --recover`** recovers then restarts while holding the lock. The recovery commits first and the holder record is rewritten without `recovering`, so that the restart has its own journal and rollback.
+**`sirocco restart --recover`** recovers then restarts while holding the lock. The recovery commits first and the lock holder is rewritten without `recovering`, so that the restart has its own journal and rollback.
 
 **Breaking a stale lock** must not let two processes take it. `recover` first creates, with the same exclusive link as the lock, a claim file named after the stale holder id. It then checks that the lock still holds that record and replaces it in place (`os.replace`) with its own, which keeps the stale one under `recovering`. After a failed replace, as after a failed link, it checks whether the lock is now its temporary file (same inode). The lock never disappears during the takeover, so no other transaction can acquire it meanwhile, and only one recovery gets the claim. A recovery that dies leaves its own record in the lock, with the transaction it was recovering, and the next `recover` resumes it. Claim files are removed with the lock. A claim left by a recovery that died before replacing the lock needs `--force`.
 
@@ -230,7 +230,7 @@ The Slurm implementation submits Sirocco jobs without requeue (`--no-requeue`): 
 Remote control submits jobs running sirocco commands from the laptop. All of the following is part of this work, so that remote control builds on transactions without changing them:
 
 - **One code path.** A remote request is a job running the same command as locally, so it is a transaction like any other, and local and remote control exclude each other through the lock only.
-- **Transaction id given by the caller.** Remote control passes its request id. It is recorded in the holder record, the journal and `committed_by`, so that a retried request can be recognized. It never decides who holds the lock, since retries share it.
+- **Transaction id given by the caller.** Remote control passes its request id. It is recorded in the lock holder, the journal and `committed_by`, so that a retried request can be recognized. It never decides who holds the lock, since retries share it.
 - **Job holders checked through the scheduler**, from the cluster as well as from the laptop: remote control jobs are Sirocco jobs.
 - **Outcomes and exit codes** that a request result can report (`busy`, `needs recovery`, ...).
 - **Config parsed under the lock.** A config push, run as a transaction under the same lock, can replace the config without a command reading half of it.

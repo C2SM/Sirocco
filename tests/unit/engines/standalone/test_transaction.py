@@ -20,9 +20,9 @@ from sirocco.engines.standalone.transaction import (
     LOCK_FILE_NAME,
     HolderJob,
     HolderProcess,
-    HolderRecord,
     Liveness,
     Lock,
+    LockHolder,
 )
 
 if TYPE_CHECKING:
@@ -64,10 +64,10 @@ def lock_path(run_root: Path) -> Path:
     return run_root / CONTROL_DIR_NAME / LOCK_FILE_NAME
 
 
-def place_lock(run_root: Path, record: HolderRecord) -> None:
-    """Put a lock held by `record` in place, as if another process held it"""
+def place_lock(run_root: Path, holder: LockHolder) -> None:
+    """Put a lock held by `holder` in place, as if another process held it"""
     lock_path(run_root).parent.mkdir(parents=True, exist_ok=True)
-    assert Lock(path=lock_path(run_root)).try_acquire(record)
+    assert Lock(path=lock_path(run_root)).try_acquire(holder)
 
 
 def dead_pid() -> int:
@@ -76,12 +76,12 @@ def dead_pid() -> int:
     return process.pid
 
 
-def test_lock_holds_record(tmp_path):
+def test_lock_holds_holder(tmp_path):
     with Transaction.begin(tmp_path, "stop --cool-down", wait=0, transaction="request-1") as transaction:
         record = json.loads(lock_path(tmp_path).read_text())
         assert record["command"] == "stop --cool-down"
         assert record["transaction"] == "request-1"
-        assert record["holder"] == transaction.record.holder
+        assert record["id"] == transaction.holder.id
         assert record["job"] is None  # Not started by a Sirocco job script
         assert transaction.state is None
     assert not lock_path(tmp_path).exists()
@@ -119,9 +119,9 @@ def test_retries_sharing_a_transaction_id(tmp_path):
 
 
 def test_lock_left_by_dead_process(tmp_path):
-    record = HolderRecord.current("continue")
-    record = replace(record, process=replace(record.process, pid=dead_pid(), start="other-boot:0"))
-    place_lock(tmp_path, record)
+    holder = LockHolder.current("continue")
+    holder = replace(holder, process=replace(holder.process, pid=dead_pid(), start="other-boot:0"))
+    place_lock(tmp_path, holder)
     with (
         pytest.raises(CommandOutcome, match="which no longer runs") as outcome,
         Transaction.begin(tmp_path, "stop", wait=10),
@@ -133,7 +133,7 @@ def test_lock_left_by_dead_process(tmp_path):
 
 def try_lock(path: Path, start: Event, results: multiprocessing.Queue) -> None:
     start.wait()
-    results.put(Lock(path=path).try_acquire(HolderRecord.current("start")))
+    results.put(Lock(path=path).try_acquire(LockHolder.current("start")))
 
 
 def test_lock_race(tmp_path):
@@ -164,9 +164,9 @@ def test_lock_race(tmp_path):
 def test_holder_on_another_host(job, status, liveness, status_scheduler):
     if status is not None:
         status_scheduler.statuses["12"] = status
-    record = HolderRecord.current("continue")
-    record = replace(record, process=replace(record.process, host="another-host"), job=job)
-    assert record.liveness() == liveness
+    holder = LockHolder.current("continue")
+    holder = replace(holder, process=replace(holder.process, host="another-host"), job=job)
+    assert holder.liveness() == liveness
 
 
 def test_holder_on_this_host():
@@ -182,7 +182,7 @@ def test_job_holder(monkeypatch):
     """Only a process started by a Sirocco job script records a job"""
     monkeypatch.setenv(JOBID_ENV_VAR, "12")
     monkeypatch.setenv(SCHEDULER_ENV_VAR, "status")
-    assert HolderRecord.current("continue").job == HolderJob(scheduler="status", jobid="12")
+    assert LockHolder.current("continue").job == HolderJob(scheduler="status", jobid="12")
 
 
 def test_commits(tmp_path):
