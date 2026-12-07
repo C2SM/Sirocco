@@ -1,18 +1,30 @@
 import enum
 from dataclasses import dataclass, field
-from typing import Literal, cast, get_args
 
 import f90nml
 
 from sirocco.core.graph_items import Data, GeneratedData, TaskComponent
 from sirocco.core.namelistfile import NamelistFile
 
-RESTART_MODE_T = Literal["sync", "async", "joint procs multifile", "dedicated procs multifile"]
-RESTART_MODES: tuple[RESTART_MODE_T, ...] = get_args(RESTART_MODE_T)
-# Modes writing restarts asynchronously from dedicated I/O procs
-ASYNC_MODES: tuple[RESTART_MODE_T, ...] = ("async", "dedicated procs multifile")
-# Modes writing one multifile restart for all domains
-MULTIFILE_MODES: tuple[RESTART_MODE_T, ...] = ("joint procs multifile", "dedicated procs multifile")
+
+class RestartMode(enum.Enum):
+    """ICON restart write mode, valued as `io_nml.restart_write_mode`"""
+
+    _value_: str
+    SYNC = "sync"
+    ASYNC = "async"
+    JOINT_PROCS_MULTIFILE = "joint procs multifile"
+    DEDICATED_PROCS_MULTIFILE = "dedicated procs multifile"
+
+    @property
+    def is_async(self) -> bool:
+        """Whether restarts are written asynchronously from dedicated I/O procs"""
+        return self in (RestartMode.ASYNC, RestartMode.DEDICATED_PROCS_MULTIFILE)
+
+    @property
+    def is_multifile(self) -> bool:
+        """Whether one multifile restart is written for all domains"""
+        return self in (RestartMode.JOINT_PROCS_MULTIFILE, RestartMode.DEDICATED_PROCS_MULTIFILE)
 
 
 class ModelType(enum.Enum):
@@ -88,7 +100,7 @@ class IconModel:
     def num_restart_procs(self, value: int) -> None:
         self.namelist["parallel_nml"]["num_restart_procs"] = value
 
-    def restart_mode(self) -> RESTART_MODE_T:
+    def restart_mode(self) -> RestartMode:
         """Resolve and validate the restart mode against the allocated restart procs."""
         restart_procs = self.num_restart_procs
         mode = self.namelist.get("io_nml", {}).get("restart_write_mode", "")
@@ -98,23 +110,26 @@ class IconModel:
         # ICON only treats a blank string as unset: leading spaces would break its mode selection
         if not mode.strip():
             mode = "async" if restart_procs > 0 else "sync"
-        if mode not in RESTART_MODES:
-            msg = f"task {self.task_label}, model {self.name}: Unsupported restart_write_mode {mode!r}, expected one of {RESTART_MODES} or a blank string"
-            raise ValueError(msg)
-        if mode in ASYNC_MODES and restart_procs == 0:
+        try:
+            restart_mode = RestartMode(mode)
+        except ValueError:
+            modes = tuple(m.value for m in RestartMode)
+            msg = f"task {self.task_label}, model {self.name}: Unsupported restart_write_mode {mode!r}, expected one of {modes} or a blank string"
+            raise ValueError(msg) from None
+        if restart_mode.is_async and restart_procs == 0:
             msg = f"task {self.task_label}, model {self.name}: restart_write_mode={mode!r} requires exe cpu/gpu procs.{self.name}.restart > 0"
             raise ValueError(msg)
-        if mode not in ASYNC_MODES and restart_procs:
+        if not restart_mode.is_async and restart_procs:
             msg = f"task {self.task_label}, model {self.name}: restart_write_mode={mode!r} requires exe cpu/gpu procs.{self.name}.restart = 0"
             raise ValueError(msg)
-        return cast("RESTART_MODE_T", mode)
+        return restart_mode
 
     def set_restart_link_names(self) -> None:
         """Set the links to restart files from the restart mode and the number of domains."""
         # Local import: ports depend on this module
         from sirocco.core.tasks.icon_task.ports import dynamics_grid_file_port
 
-        if self.restart_mode() in MULTIFILE_MODES:
+        if self.restart_mode().is_multifile:
             self.restart_link_names = [f"multifile_restart_{self.name}.mfr"]
             return
         n_domains = 1
