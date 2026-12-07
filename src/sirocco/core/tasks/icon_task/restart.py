@@ -14,8 +14,8 @@ def restart_mode(namelist: f90nml.Namelist, writers: int) -> RESTART_MODE_T:
     if not isinstance(mode, str):
         msg = f"restart_write_mode must be a string, got {mode!r}"
         raise TypeError(msg)
-    mode = mode.strip()
-    if not mode:
+    # ICON only treats a blank string as unset: leading spaces would break its mode selection
+    if not mode.strip():
         mode = "async" if writers > 0 else "sync"
     if mode not in RESTART_MODES:
         msg = f"Unsupported restart_write_mode {mode!r}, expected one of {RESTART_MODES} or a blank string"
