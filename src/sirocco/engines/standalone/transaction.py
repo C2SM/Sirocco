@@ -29,7 +29,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Any, Self
 
 import sirocco
 from sirocco.engines.standalone.scheduler import Scheduler, UnknownJobError
@@ -42,6 +42,7 @@ if TYPE_CHECKING:
 CONTROL_DIR_NAME = ".sirocco"
 LOCK_FILE_NAME = "lock"
 MAX_WAIT_STEP = 30.0  # Longest pause between two attempts to acquire the lock, in seconds
+STARTTIME_FIELD = 22  # Field of `/proc/<pid>/stat` holding the process start, in clock ticks since boot (proc(5))
 
 
 class Liveness(enum.Enum):
@@ -100,72 +101,59 @@ def process_start(pid: int) -> str | None:
         stat = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
         return None
-    # The process name (2nd field) is in parentheses and may contain spaces, the start time is the 22nd field
-    start_ticks = stat.rpartition(")")[2].split()[19]
+    # Fields are numbered from 1 as in proc(5). The process name, 2nd field, is in parentheses and may itself
+    # contain spaces and parentheses: the fields after its last `)` are the 3rd one onwards. E.g. for a process
+    # named `my) prog`, with start time 3342050:
+    #   1234 (my) prog) S 1 1234 1234 0 -1 4194304 147 0 0 0 0 0 0 0 20 0 1 0 3342050 6852608 ...
+    fields_from_3rd = stat.rpartition(")")[2].split()
+    start_ticks = fields_from_3rd[STARTTIME_FIELD - 3]
     return f"{boot_id}:{start_ticks}"
 
 
 @dataclass(kw_only=True, frozen=True)
-class HolderRecord:
-    """Who holds the lock and why
+class HolderProcess:
+    """Process holding the lock: `pid` on `host`, with its `start` to rule out a reused pid"""
 
-    `jobid` and `scheduler` are only set for a process started by a Sirocco job script
-    (see `Scheduler.current_jobid()`), whose life the scheduler can tell from anywhere.
-    """
-
-    holder: str  # unique id of this acquisition
-    transaction: str  # transaction id, shared by retries of the same request: never decides who holds the lock
-    command: str
     host: str
     pid: int
     start: str | None  # see `process_start`
-    scheduler: str | None
-    jobid: str | None
-    started_at: str  # UTC, for information only
-    sirocco_version: str
 
     @classmethod
-    def current(cls, command: str, transaction: str | None = None) -> Self:
-        """Record of the current process, running `command` as `transaction` (new id if not given)"""
-        jobid = Scheduler.current_jobid()
-        scheduler = Scheduler.current_scheduler() if jobid is not None else None
-        return cls(
-            holder=uuid.uuid4().hex,
-            transaction=transaction or uuid.uuid4().hex,
-            command=command,
-            host=socket.gethostname(),
-            pid=os.getpid(),
-            start=process_start(os.getpid()),
-            scheduler=scheduler,
-            jobid=jobid,
-            started_at=datetime.now(UTC).isoformat(timespec="seconds"),
-            sirocco_version=sirocco.__version__,
-        )
-
-    def describe(self) -> str:
-        where = f"{self.host}, pid {self.pid}" + (f", job {self.jobid}" if self.jobid is not None else "")
-        return f"`sirocco {self.command}` ({where}, since {self.started_at})"
+    def current(cls) -> Self:
+        return cls(host=socket.gethostname(), pid=os.getpid(), start=process_start(os.getpid()))
 
     def liveness(self) -> Liveness:
-        """Whether the holder still runs, decided without clocks
+        """Whether the process still runs, only meaningful on its `host`"""
+        if self.start is not None:
+            return Liveness.ALIVE if process_start(self.pid) == self.start else Liveness.DEAD
+        try:
+            os.kill(self.pid, 0)
+        except ProcessLookupError:
+            return Liveness.DEAD
+        except PermissionError:
+            return Liveness.ALIVE  # Exists, but belongs to another user
+        return Liveness.ALIVE
 
-        - On the holder's host, its process tells.
-        - Elsewhere, the scheduler tells for a holder running in a job. A job the scheduler doesn't know
-          anymore is finished, a failed status query counts as alive.
-        - Otherwise, e.g. for an interactive command on another login node, nobody can tell.
+
+@dataclass(kw_only=True, frozen=True)
+class HolderJob:
+    """Sirocco job running the holder, whose life its scheduler can tell from anywhere"""
+
+    scheduler: str
+    jobid: str
+
+    @classmethod
+    def current(cls) -> Self | None:
+        """Job of the current process if started by a Sirocco job script (see `Scheduler.current_jobid()`)"""
+        if (jobid := Scheduler.current_jobid()) is None or (scheduler := Scheduler.current_scheduler()) is None:
+            return None
+        return cls(scheduler=scheduler, jobid=jobid)
+
+    def liveness(self) -> Liveness:
+        """Whether the job still runs, as its scheduler tells
+
+        A job the scheduler doesn't know anymore is finished, a failed status query counts as alive.
         """
-        if self.host == socket.gethostname():
-            if self.start is not None:
-                return Liveness.ALIVE if process_start(self.pid) == self.start else Liveness.DEAD
-            try:
-                os.kill(self.pid, 0)
-            except ProcessLookupError:
-                return Liveness.DEAD
-            except PermissionError:
-                return Liveness.ALIVE  # Exists, but belongs to another user
-            return Liveness.ALIVE
-        if self.jobid is None or self.scheduler is None:
-            return Liveness.UNKNOWN
         if (scheduler_class := Scheduler.scheduler_classes.get(self.scheduler)) is None:
             return Liveness.UNKNOWN
         try:
@@ -175,6 +163,56 @@ class HolderRecord:
         except Exception:  # noqa: BLE001 (any failure of the query)
             return Liveness.ALIVE
         return Liveness.ALIVE if status in (TaskStatus.WAITING, TaskStatus.RUNNING) else Liveness.DEAD
+
+
+@dataclass(kw_only=True, frozen=True)
+class HolderRecord:
+    """Who holds the lock and why"""
+
+    holder: str  # unique id of this acquisition
+    transaction: str  # transaction id, shared by retries of the same request: never decides who holds the lock
+    command: str
+    process: HolderProcess
+    job: HolderJob | None  # only for a process started by a Sirocco job script
+    started_at: str  # UTC, for information only
+    sirocco_version: str
+
+    @classmethod
+    def current(cls, command: str, transaction: str | None = None) -> Self:
+        """Record of the current process, running `command` as `transaction` (new id if not given)"""
+        return cls(
+            holder=uuid.uuid4().hex,
+            transaction=transaction or uuid.uuid4().hex,
+            command=command,
+            process=HolderProcess.current(),
+            job=HolderJob.current(),
+            started_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            sirocco_version=sirocco.__version__,
+        )
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Record from its `asdict` form"""
+        job = data.pop("job")
+        return cls(
+            process=HolderProcess(**data.pop("process")),
+            job=HolderJob(**job) if job is not None else None,
+            **data,
+        )
+
+    def describe(self) -> str:
+        where = f"{self.process.host}, pid {self.process.pid}"
+        if self.job is not None:
+            where += f", job {self.job.jobid}"
+        return f"`sirocco {self.command}` ({where}, since {self.started_at})"
+
+    def liveness(self) -> Liveness:
+        """Whether the holder still runs, decided without clocks"""
+        if self.process.host == socket.gethostname():
+            return self.process.liveness()
+        if self.job is not None:
+            return self.job.liveness()
+        return Liveness.UNKNOWN  # e.g. an interactive command on another login node
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -203,7 +241,7 @@ class Lock:
     def read(self) -> HolderRecord | None:
         """Record of the current holder, `None` if the lock is free"""
         try:
-            return HolderRecord(**json.loads(self.path.read_text()))
+            return HolderRecord.from_dict(json.loads(self.path.read_text()))
         except FileNotFoundError:
             return None
 

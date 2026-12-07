@@ -66,8 +66,8 @@ The holder record tells who holds the lock and why:
 | `holder` | unique id of this acquisition, the name of the temporary file |
 | `transaction` | transaction id, generated or given by the caller (a remote control request id). Retries of a request share it, so it never decides who holds the lock |
 | `command` | command and options, e.g. `stop --cool-down` |
-| `host`, `pid`, `start` | process holding the lock, with its start time in clock ticks since boot and the boot id, to rule out a reused pid |
-| `scheduler`, `jobid` | for a process started by a Sirocco job script: scheduler and job id |
+| `process` | process holding the lock: `host`, `pid` and `start`, its start time in clock ticks since boot with the boot id, to rule out a reused pid |
+| `job` | for a process started by a Sirocco job script: `scheduler` and `jobid` |
 | `started_at` | UTC time, for information only |
 | `sirocco_version` | version of the holder |
 | `recovering` | for `recover`: holder record of the transaction being recovered |

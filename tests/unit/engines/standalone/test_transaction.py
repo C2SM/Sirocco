@@ -15,7 +15,15 @@ import pytest
 from sirocco.engines.standalone import CommandOutcome, Outcome, Transaction, WorkflowState, WorkflowStatus
 from sirocco.engines.standalone.scheduler import JOBID_ENV_VAR, SCHEDULER_ENV_VAR, Scheduler, UnknownJobError
 from sirocco.engines.standalone.state import STATE_FILE_NAME, StateEntry, TaskStatus
-from sirocco.engines.standalone.transaction import CONTROL_DIR_NAME, LOCK_FILE_NAME, HolderRecord, Liveness, Lock
+from sirocco.engines.standalone.transaction import (
+    CONTROL_DIR_NAME,
+    LOCK_FILE_NAME,
+    HolderJob,
+    HolderProcess,
+    HolderRecord,
+    Liveness,
+    Lock,
+)
 
 if TYPE_CHECKING:
     from multiprocessing.synchronize import Event
@@ -74,7 +82,7 @@ def test_lock_holds_record(tmp_path):
         assert record["command"] == "stop --cool-down"
         assert record["transaction"] == "request-1"
         assert record["holder"] == transaction.record.holder
-        assert record["jobid"] is None  # Not started by a Sirocco job script
+        assert record["job"] is None  # Not started by a Sirocco job script
         assert transaction.state is None
     assert not lock_path(tmp_path).exists()
     assert list(lock_path(tmp_path).parent.iterdir()) == []  # No temporary file left
@@ -111,7 +119,8 @@ def test_retries_sharing_a_transaction_id(tmp_path):
 
 
 def test_lock_left_by_dead_process(tmp_path):
-    record = replace(HolderRecord.current("continue"), pid=dead_pid(), start="other-boot:0")
+    record = HolderRecord.current("continue")
+    record = replace(record, process=replace(record.process, pid=dead_pid(), start="other-boot:0"))
     place_lock(tmp_path, record)
     with (
         pytest.raises(CommandOutcome, match="which no longer runs") as outcome,
@@ -141,30 +150,31 @@ def test_lock_race(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("record_changes", "status", "liveness"),
+    ("job", "status", "liveness"),
     [
-        ({"jobid": "12", "scheduler": "status"}, TaskStatus.RUNNING, Liveness.ALIVE),
-        ({"jobid": "12", "scheduler": "status"}, TaskStatus.WAITING, Liveness.ALIVE),
-        ({"jobid": "12", "scheduler": "status"}, TaskStatus.COMPLETED, Liveness.DEAD),
-        ({"jobid": "12", "scheduler": "status"}, TaskStatus.FAILED, Liveness.DEAD),
-        ({"jobid": "12", "scheduler": "status"}, None, Liveness.DEAD),  # unknown to the scheduler
-        ({"jobid": "12", "scheduler": "unregistered"}, TaskStatus.COMPLETED, Liveness.UNKNOWN),
-        ({}, None, Liveness.UNKNOWN),  # interactive command on another host
+        (HolderJob(scheduler="status", jobid="12"), TaskStatus.RUNNING, Liveness.ALIVE),
+        (HolderJob(scheduler="status", jobid="12"), TaskStatus.WAITING, Liveness.ALIVE),
+        (HolderJob(scheduler="status", jobid="12"), TaskStatus.COMPLETED, Liveness.DEAD),
+        (HolderJob(scheduler="status", jobid="12"), TaskStatus.FAILED, Liveness.DEAD),
+        (HolderJob(scheduler="status", jobid="12"), None, Liveness.DEAD),  # unknown to the scheduler
+        (HolderJob(scheduler="unregistered", jobid="12"), TaskStatus.COMPLETED, Liveness.UNKNOWN),
+        (None, None, Liveness.UNKNOWN),  # interactive command on another host
     ],
 )
-def test_holder_on_another_host(record_changes, status, liveness, status_scheduler):
+def test_holder_on_another_host(job, status, liveness, status_scheduler):
     if status is not None:
         status_scheduler.statuses["12"] = status
-    record = replace(HolderRecord.current("continue"), host="another-host", **record_changes)
+    record = HolderRecord.current("continue")
+    record = replace(record, process=replace(record.process, host="another-host"), job=job)
     assert record.liveness() == liveness
 
 
 def test_holder_on_this_host():
-    record = HolderRecord.current("start")
-    assert record.liveness() == Liveness.ALIVE
-    assert replace(record, pid=dead_pid()).liveness() == Liveness.DEAD
-    if record.start is not None:  # Linux: a reused pid has another start
-        assert replace(record, start="other-boot:0").liveness() == Liveness.DEAD
+    process = HolderProcess.current()
+    assert process.liveness() == Liveness.ALIVE
+    assert replace(process, pid=dead_pid()).liveness() == Liveness.DEAD
+    if process.start is not None:  # Linux: a reused pid has another start
+        assert replace(process, start="other-boot:0").liveness() == Liveness.DEAD
 
 
 @pytest.mark.usefixtures("status_scheduler")
@@ -172,8 +182,7 @@ def test_job_holder(monkeypatch):
     """Only a process started by a Sirocco job script records a job"""
     monkeypatch.setenv(JOBID_ENV_VAR, "12")
     monkeypatch.setenv(SCHEDULER_ENV_VAR, "status")
-    record = HolderRecord.current("continue")
-    assert (record.jobid, record.scheduler) == ("12", "status")
+    assert HolderRecord.current("continue").job == HolderJob(scheduler="status", jobid="12")
 
 
 def test_commits(tmp_path):
