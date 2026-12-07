@@ -10,8 +10,11 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 from sirocco.core.graph_items import Task
 from sirocco.core.namelistfile import NamelistFile
 from sirocco.core.tasks.icon_task.models import IconModel, ModelType
-from sirocco.core.tasks.icon_task.ports import ocean_restart_init_port, restart_in_port, restart_out_port
-from sirocco.core.tasks.icon_task.restart import restart_link_names, restart_mode
+from sirocco.core.tasks.icon_task.ports import (
+    ocean_restart_init_port,
+    restart_in_port,
+    restart_out_port,
+)
 from sirocco.core.tasks.icon_task.task_distribution import (
     RankInfo,
     allocate_tasks_from_weights,
@@ -251,27 +254,12 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
         return min_rank
 
     @staticmethod
-    def _set_model_restart_link_names(model: IconModel) -> None:
-        """Resolve the number of domains to determine restart link names."""
-        mode = restart_mode(model.namelist.namelist, model.num_restart_procs)
-        n_domains = 1
-        # The grid port overwrites the namelist value.
-        if "multifile" not in mode and "dynamics_grid_file" not in model.inputs:
-            filenames = model.namelist.get("grid_nml", {}).get("dynamics_grid_filename")
-            if isinstance(filenames, list):
-                if not filenames or not all(filenames):
-                    msg = "dynamics_grid_filename must not have empty entries"
-                    raise ValueError(msg)
-                n_domains = len(filenames)
-        model.restart_link_names = restart_link_names(model.name, mode, n_domains)
-
-    @staticmethod
     def _validate_model_restart_ports(model: IconModel) -> None:
         """Validate restart port counts against the stored link names."""
         names = model.restart_link_names
         for port, data in (
-            ("restart_in", model.inputs.get("restart_in", [])),
-            ("restart_out", model.outputs.get("restart_out", [])),
+            (restart_in_port.port_name, model.inputs.get(restart_in_port.port_name, [])),
+            (restart_out_port.port_name, model.outputs.get(restart_out_port.port_name, [])),
         ):
             if data and len(data) != len(names):
                 msg = f"port '{port}' requires {len(names)} data object(s), in order {names}"
@@ -287,7 +275,7 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
             if restart_ports.isdisjoint(chain(model.inputs, model.outputs)):
                 continue
             try:
-                self._set_model_restart_link_names(model)
+                model.set_restart_link_names()
                 self._validate_model_restart_ports(model)
             except (TypeError, ValueError) as error:
                 msg = f"{self.label}, model {model.name}: {error}"

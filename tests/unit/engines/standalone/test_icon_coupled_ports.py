@@ -53,7 +53,7 @@ def test_ocean_restart_init_sync_mode(icon_handlers, data_dir):
     task_handler = icon_handlers[0]
     ocean = task_handler.task.models["ocean"]
     ocean.namelist["io_nml"]["restart_write_mode"] = "sync"
-    IconTask._set_model_restart_link_names(ocean)
+    ocean.set_restart_link_names()
     task_handler.apply_port("ocean_restart_init", ocean)
     rundir = task_handler.get_rundir()
     assert (rundir / "restart_ocean_DOM01.nc").readlink() == data_dir / "spinup_restart"
