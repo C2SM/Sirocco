@@ -68,10 +68,10 @@ def test_restart_link_names(config_paths, mode, writers, link_name):
     [
         ("unknown", 0, "Unsupported restart_write_mode 'unknown'"),
         (" sync", 0, "Unsupported restart_write_mode ' sync'"),
-        ("async", 0, "requires exe cpu/gpu procs.<model>.restart > 0"),
-        ("dedicated procs multifile", 0, "requires exe cpu/gpu procs.<model>.restart > 0"),
-        ("sync", 1, "requires exe cpu/gpu procs.<model>.restart = 0"),
-        ("joint procs multifile", 1, "requires exe cpu/gpu procs.<model>.restart = 0"),
+        ("async", 0, "requires exe cpu/gpu procs.atm.restart > 0"),
+        ("dedicated procs multifile", 0, "requires exe cpu/gpu procs.atm.restart > 0"),
+        ("sync", 1, "requires exe cpu/gpu procs.atm.restart = 0"),
+        ("joint procs multifile", 1, "requires exe cpu/gpu procs.atm.restart = 0"),
     ],
 )
 def test_invalid_restart_mode(config_paths, mode, writers, match):

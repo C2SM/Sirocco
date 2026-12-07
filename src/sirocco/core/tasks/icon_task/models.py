@@ -93,19 +93,19 @@ class IconModel:
         restart_procs = self.num_restart_procs
         mode = self.namelist.get("io_nml", {}).get("restart_write_mode", "")
         if not isinstance(mode, str):
-            msg = f"restart_write_mode must be a string, got {mode!r}"
+            msg = f"task {self.task_label}, model {self.name}: restart_write_mode must be a string, got {mode!r}"
             raise TypeError(msg)
         # ICON only treats a blank string as unset: leading spaces would break its mode selection
         if not mode.strip():
             mode = "async" if restart_procs > 0 else "sync"
         if mode not in RESTART_MODES:
-            msg = f"Unsupported restart_write_mode {mode!r}, expected one of {RESTART_MODES} or a blank string"
+            msg = f"task {self.task_label}, model {self.name}: Unsupported restart_write_mode {mode!r}, expected one of {RESTART_MODES} or a blank string"
             raise ValueError(msg)
         if mode in ASYNC_MODES and restart_procs == 0:
-            msg = f"restart_write_mode={mode!r} requires exe cpu/gpu procs.<model>.restart > 0"
+            msg = f"task {self.task_label}, model {self.name}: restart_write_mode={mode!r} requires exe cpu/gpu procs.{self.name}.restart > 0"
             raise ValueError(msg)
         if mode not in ASYNC_MODES and restart_procs:
-            msg = f"restart_write_mode={mode!r} requires exe cpu/gpu procs.<model>.restart = 0"
+            msg = f"task {self.task_label}, model {self.name}: restart_write_mode={mode!r} requires exe cpu/gpu procs.{self.name}.restart = 0"
             raise ValueError(msg)
         return cast("RESTART_MODE_T", mode)
 
@@ -123,7 +123,9 @@ class IconModel:
             filenames = self.namelist.get("grid_nml", {}).get("dynamics_grid_filename")
             if isinstance(filenames, list):
                 if not filenames or not all(filenames):
-                    msg = "dynamics_grid_filename must not have empty entries"
+                    msg = (
+                        f"task {self.task_label}, model {self.name}: dynamics_grid_filename must not have empty entries"
+                    )
                     raise ValueError(msg)
                 n_domains = len(filenames)
         self.restart_link_names = [f"restart_{self.name}_DOM{domain:02d}.nc" for domain in range(1, n_domains + 1)]

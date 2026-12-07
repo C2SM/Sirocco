@@ -262,7 +262,7 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
             (restart_out_port.port_name, model.outputs.get(restart_out_port.port_name, [])),
         ):
             if data and len(data) != len(names):
-                msg = f"port '{port}' requires {len(names)} data object(s), in order {names}"
+                msg = f"task {model.task_label}, model {model.name}: port '{port}' requires {len(names)} data object(s), in order {names}"
                 raise ValueError(msg)
 
     def configure_restarts(self) -> None:
@@ -274,12 +274,8 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
         for model in self.master_models.values():
             if restart_ports.isdisjoint(chain(model.inputs, model.outputs)):
                 continue
-            try:
-                model.set_restart_link_names()
-                self._validate_model_restart_ports(model)
-            except (TypeError, ValueError) as error:
-                msg = f"{self.label}, model {model.name}: {error}"
-                raise type(error)(msg) from error
+            model.set_restart_link_names()
+            self._validate_model_restart_ports(model)
 
     def update_icon_namelists_from_workflow(self) -> None:
         cycle_point = self.check_dates()
