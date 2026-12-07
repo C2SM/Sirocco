@@ -16,6 +16,8 @@ The standalone engine keeps the workflow state in `run/state.yaml`, while the sc
 - **A failure stops the workflow silently.** The lock isn't released when a command raises. `continue` reads any lock as "a stop is in progress" and exits without resubmitting itself, so nothing watches the workflow anymore and nobody is told. `stop` then answers "retry" forever, and `restart` refuses because the state still names the dead continuation job. The only way out is to delete the lock and edit the state by hand.
 - **A failure leaves orphan jobs.** The state is written once, at the end of the command, so the jobs submitted before a failure are recorded nowhere. Later commands submit the same tasks again and wipe their run directories, possibly under a running orphan. An orphan continuation job can even start a second continuation chain, e.g. when a `restart` that failed after submitting it is run again.
 - **The state file can be corrupted.** It is rewritten in place, so a crash while writing it leaves it truncated.
+- **A cool-down stop cancels running tasks.** Tasks of the front don't wait for the continuation job, so tasks of rank 1 or more often start before a continuation promotes them. A cool-down `stop` cancels them although they run, and `restart` computes them again, as both only keep rank 0 tasks.
+- **Outcomes can't be told apart.** A refused `restart` exits with 0, like a successful one.
 
 The design must hold under these constraints:
 
@@ -37,7 +39,7 @@ Every command that changes the state file or the jobs of a workflow (`start`, `c
 
 If anything fails during steps 2 to 4, including on a termination signal, the transaction rolls back before releasing the lock (see [Rollback and recovery](#rollback-and-recovery)). Read-only commands (`stviz`, later `status` or `pull`) never take the lock: thanks to the atomic commit, the state file is always complete.
 
-A `Transaction` (new module `engines/standalone/transaction.py`) owns the lock, the journal and the commit. The engine submits and commits through it. The files involved:
+A `Transaction` (`engines/standalone/transaction.py`) owns the lock, the journal and the commit. The engine submits and commits through it. The files involved:
 
 | Path | Role |
 |---|---|
@@ -51,7 +53,7 @@ A transaction rolls back to the last committed state rather than rolling forward
 Alternatives considered:
 
 - **Committing after each submission** (rolling forward), the state file acting as the journal: every intermediate state would have to be a valid starting point for every command, a strong invariant to keep as the engine evolves, and the submission under way at the time of a crash would still have to be recorded ahead.
-- **Locking only the critical commands**, as today: a single writer without the lock breaks the guarantees of all others.
+- **Locking only the critical commands**, as earlier versions do: a single writer without the lock breaks the guarantees of all others.
 
 ### Lock
 
@@ -126,9 +128,13 @@ Every transaction first checks, from the header and before taking the lock, that
 
 The state file is enough to stop and recover a workflow. `stop`, the checks of `start --cleanup`, rollback and recovery work on the header, task labels and job ids, without building the workflow graph. They therefore work even when the config is broken, or no longer matches the state (tasks renamed, dates changed). Only the commands that move the front forward (`start`, `continue`, `restart`) parse the config and resolve the state in the graph.
 
-A missing state file is revision 0 of no run. A state file without header, written by an earlier version, reads as revision 0 of an unnamed run, with the status derived from the continuation job id as today, and the scheduler and cluster of the current config and machine. Earlier versions know neither the lock nor the [fencing](#fencing-the-continuation-chain): the Sirocco that runs a workflow, including the `venv` of its SIROCCO task, is only upgraded while the workflow is stopped. Also taking the lock file of earlier versions was considered: earlier `continue` and `stop` would respect it, but earlier `start` and `restart` wouldn't, and only for a one-time transition.
+A missing state file is revision 0 of no run. A state file without header, written by an earlier version, reads as revision 0 of an unnamed run, with the status derived from the continuation job id as earlier versions do, and the scheduler and cluster of the current config and machine. Earlier versions know neither the lock nor the [fencing](#fencing-the-continuation-chain): the Sirocco that runs a workflow, including the `venv` of its SIROCCO task, is only upgraded while the workflow is stopped.
 
-`WorkflowStatus` is split accordingly into this persisted status and the outcome of a command (below). Its values `INIT`, `CONTINUE`, `STOPPING` and `RESTART_FAILED` currently mix both.
+The persisted status only tells where the workflow stands. What a command did is its [outcome](#command-outcomes), which is not persisted.
+
+Alternatives considered:
+
+- **Also taking the lock file of earlier versions** during the upgrade: earlier `continue` and `stop` would respect it, but earlier `start` and `restart` wouldn't, and only for a one-time transition.
 
 ### Command outcomes
 
@@ -141,7 +147,7 @@ A missing state file is revision 0 of no run. A state file without header, writt
 | `needs recovery` | stale lock or leftover journal found, or rollback incomplete |
 | `aborted` | failed and rolled back, the error is reported |
 
-`done` and `no-op` exit with 0, every other outcome with its own non-zero code, so that scripts and remote control jobs can tell them apart. Today a refused `restart` exits with 0.
+`done` and `no-op` exit with 0, every other outcome with its own non-zero code, so that scripts and remote control jobs can tell them apart.
 
 ### Fencing the continuation chain
 
@@ -156,7 +162,7 @@ Alternatives considered:
 
 ### Cool-down mode keeps what started
 
-Tasks in the front don't wait for the continuation job: each depends (`afterok`) on the jobs of its parents in the front only. When a rank 0 task completes, its children and the continuation job become eligible at the same time, and the children can start first, which they often do: they have been queued at least as long, and the continuation job waits for resources like any other job. Until the continuation job commits, the state still lists them at rank 1. The longer it waits, the more generations run ahead: a rank 2 task starts as soon as its rank 1 parents completed. Today, a cool-down stop in that window cancels these tasks although they run, and `restart` computes them again, as both only keep rank 0 tasks.
+Tasks in the front don't wait for the continuation job: each depends (`afterok`) on the jobs of its parents in the front only. When a rank 0 task completes, its children and the continuation job become eligible at the same time, and the children can start first, which they often do: they have been queued at least as long, and the continuation job waits for resources like any other job. Until the continuation job commits, the state still lists them at rank 1. The longer it waits, the more generations run ahead: a rank 2 task starts as soon as its rank 1 parents completed.
 
 A task whose job runs or completed has all its parents completed, through these dependencies. Cool-down mode therefore keeps every such task, in any generation of the front, and cancels the others. `restart` keeps these tasks instead of resubmitting them, and the next continuations promote them, one generation each. Rollback relies on this when it stops a workflow (below), possibly long after the last commit, when deeper tasks have run or completed meanwhile.
 
@@ -202,14 +208,14 @@ A failed `continue` stops the workflow in cool-down mode rather than failing it:
 | Command | Under the lock | No-op when |
 |---|---|---|
 | `start` | refused if a committed state exists. With `--cleanup`: refused while jobs of the workflow may run (running workflow, kept cool-down tasks), then deletes the state file and everything else in `run/` except `run/.sirocco/`, and starts a new run | |
-| `continue` | fencing, then as today | not the committed continuation job |
+| `continue` | fencing, then moves the front forward and submits the next continuation job | not the committed continuation job |
 | `restart` | refused if running, or if the state names tasks the config no longer defines (`start --cleanup` is then the way) | |
 | `stop` | stops a running workflow. In cancel mode, also cancels the tasks kept by an earlier cool-down stop | stopped and nothing left to cancel |
 | `recover` | see above | nothing to recover |
 
-`start`, `restart` and `stop` check for the state file rather than for `run/`, which now holds the lock. A `start` rolled back before its first commit can therefore be run again without `--cleanup`. `start --cleanup` deletes the old state before starting, so that its journal starts from no state and never refers to the previous run.
+A workflow is started once its state file exists: `run/` alone doesn't count, since it holds `run/.sirocco/`. A `start` rolled back before its first commit can therefore be run again without `--cleanup`. `start --cleanup` deletes the old state before starting, so that its journal starts from no state and never refers to the previous run.
 
-Letting `stop` cancel the tasks kept by a cool-down stop gives a way to get rid of them after a recovery, which keeps the tasks that started. Today they can only be cancelled through the scheduler.
+Letting `stop` cancel the tasks kept by a cool-down stop gives a way to get rid of them after a recovery, which keeps the tasks that started. Otherwise they could only be cancelled through the scheduler.
 
 ### Scheduler interface
 
@@ -231,7 +237,7 @@ Remote control submits jobs running sirocco commands from the laptop. All of the
 - **Job holders checked through the scheduler**, from the cluster as well as from the laptop: remote control jobs are Sirocco jobs.
 - **Outcomes and exit codes** that a request result can report (`busy`, `needs recovery`, ...).
 - **Config parsed under the lock.** A config push, run as a transaction under the same lock, can replace the config without a command reading half of it.
-- **Lock-free reads.** The state file is always complete, so `sirocco pull` doesn't need to check the lock ([#292](https://github.com/C2SM/Sirocco/pull/292) currently refuses to download while it exists). Excluding `run/` from a push also excludes the lock.
+- **Lock-free reads.** The state file is always complete, so `sirocco pull` doesn't need to check the lock ([#292](https://github.com/C2SM/Sirocco/pull/292) refuses to download while it exists). Excluding `run/` from a push also excludes the lock.
 - **Run and revision**, the base for conditional requests: a request can carry the run and revision it was prepared from, and be refused if the state moved on, even across `start --cleanup`.
 - **`run/.sirocco/`**, the place for request results and pushed config archives.
 
