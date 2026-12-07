@@ -68,14 +68,17 @@ class Outcome(enum.Enum):
 
         2 is left out, as it is the exit code of command line usage errors.
         """
-        return {
-            Outcome.DONE: 0,
-            Outcome.NO_OP: 0,
-            Outcome.ABORTED: 1,
-            Outcome.REFUSED: 3,
-            Outcome.BUSY: 4,
-            Outcome.NEEDS_RECOVERY: 5,
-        }[self]
+        match self:
+            case Outcome.DONE | Outcome.NO_OP:
+                return 0
+            case Outcome.ABORTED:
+                return 1
+            case Outcome.REFUSED:
+                return 3
+            case Outcome.BUSY:
+                return 4
+            case Outcome.NEEDS_RECOVERY:
+                return 5
 
 
 class CommandOutcome(Exception):  # noqa: N818 (not an error for all outcomes)
