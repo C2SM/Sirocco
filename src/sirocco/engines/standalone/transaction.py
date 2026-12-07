@@ -232,7 +232,7 @@ class Lock:
             self.path.hardlink_to(tmp_path)
         except FileExistsError:
             # NFS can report a lost reply to a successful link as a failure: the link count tells
-            return tmp_path.stat().st_nlink == 2  # noqa: PLR2004 (the temporary file and the lock)
+            return tmp_path.stat().st_nlink == 2  # noqa: PLR2004 (2 for the temporary file + the lock)
         else:
             return True
         finally:
