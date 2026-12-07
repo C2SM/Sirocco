@@ -98,6 +98,8 @@ class StandaloneEngine:
     task_handlers: TaskHandlerTable = field(init=False, repr=False)
     data_paths: DataPathTable = field(init=False, repr=False)
     cool_down_tasks: list[core.Task] = field(default_factory=list, init=False)
+    # Last known status of each job during the command, only for the dependencies of new submissions
+    job_statuses: dict[str, TaskStatus] = field(default_factory=dict, init=False, repr=False)
     status: WorkflowStatus = field(default=WorkflowStatus.INIT, init=False)
     logger: logging.Logger = field(
         default_factory=lambda: logging.getLogger(__name__), init=False, repr=False
@@ -173,7 +175,14 @@ class StandaloneEngine:
         stdouterr_mode: STDOUTERR_MODE_T = "overwrite",
         dependency_type: DEPENDENCY_TYPE_T = "ALL_COMPLETED",
     ) -> None:
-        parent_ids = [self.jobids[parent] for parent in task.parents if self.front.rank(parent) >= 0]
+        # Leave out completed parents: they already satisfy the dependency, and a scheduler may
+        # reject a dependency on a job it has forgotten, e.g. Slurm after `MinJobAge` (300 s by
+        # default), as for a task kept by a cool-down stop that completed long before `restart`
+        parent_ids = [
+            self.jobids[parent]
+            for parent in task.parents
+            if self.front.rank(parent) >= 0 and self.status_known_this_command(parent) != TaskStatus.COMPLETED
+        ]
         self.jobids[task] = self.scheduler.submit(
             self.task_handlers[task],
             parent_ids=parent_ids,
@@ -181,9 +190,21 @@ class StandaloneEngine:
             stdouterr_mode=stdouterr_mode,
             dependency_type=dependency_type,
         )
+        self.job_statuses[self.jobids[task]] = TaskStatus.WAITING
 
     def get_status(self, task: core.Task) -> TaskStatus:
-        return self.scheduler.get_status(task, self.jobids[task])
+        status = self.scheduler.get_status(task, self.jobids[task])
+        self.job_statuses[self.jobids[task]] = status
+        return status
+
+    def status_known_this_command(self, task: core.Task) -> TaskStatus:
+        """Status of `task` as last seen by this Sirocco command, asking the scheduler only the first time
+
+        It may be outdated, so only use it for dependencies: a job that completed meanwhile is still
+        known to the scheduler when its children are submitted."""
+        if (status := self.job_statuses.get(self.jobids[task])) is not None:
+            return status
+        return self.get_status(task)
 
     def cancel(self, task: core.Task) -> None:
         self.scheduler.cancel(task, self.jobids[task])
