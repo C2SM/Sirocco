@@ -29,7 +29,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Self
+from typing import TYPE_CHECKING, Self
 
 import sirocco
 from sirocco.engines.standalone.scheduler import Scheduler, UnknownJobError
@@ -43,7 +43,13 @@ CONTROL_DIR_NAME = ".sirocco"
 LOCK_FILE_NAME = "lock"
 MAX_WAIT_STEP = 30.0  # Longest pause between two attempts to acquire the lock, in seconds
 
-type LIVENESS_T = Literal["alive", "dead", "unknown"]
+
+class Liveness(enum.Enum):
+    """Whether the holder of the lock still runs"""
+
+    ALIVE = "alive"
+    DEAD = "dead"
+    UNKNOWN = "unknown"
 
 
 class Outcome(enum.Enum):
@@ -137,7 +143,7 @@ class HolderRecord:
         where = f"{self.host}, pid {self.pid}" + (f", job {self.jobid}" if self.jobid is not None else "")
         return f"`sirocco {self.command}` ({where}, since {self.started_at})"
 
-    def liveness(self) -> LIVENESS_T:
+    def liveness(self) -> Liveness:
         """Whether the holder still runs, decided without clocks
 
         - On the holder's host, its process tells.
@@ -147,25 +153,25 @@ class HolderRecord:
         """
         if self.host == socket.gethostname():
             if self.start is not None:
-                return "alive" if process_start(self.pid) == self.start else "dead"
+                return Liveness.ALIVE if process_start(self.pid) == self.start else Liveness.DEAD
             try:
                 os.kill(self.pid, 0)
             except ProcessLookupError:
-                return "dead"
+                return Liveness.DEAD
             except PermissionError:
-                return "alive"  # Exists, but belongs to another user
-            return "alive"
+                return Liveness.ALIVE  # Exists, but belongs to another user
+            return Liveness.ALIVE
         if self.jobid is None or self.scheduler is None:
-            return "unknown"
+            return Liveness.UNKNOWN
         if (scheduler_class := Scheduler.scheduler_classes.get(self.scheduler)) is None:
-            return "unknown"
+            return Liveness.UNKNOWN
         try:
             status = scheduler_class().get_status(self.jobid)
         except UnknownJobError:
-            return "dead"
+            return Liveness.DEAD
         except Exception:  # noqa: BLE001 (any failure of the query)
-            return "alive"
-        return "alive" if status in (TaskStatus.WAITING, TaskStatus.RUNNING) else "dead"
+            return Liveness.ALIVE
+        return Liveness.ALIVE if status in (TaskStatus.WAITING, TaskStatus.RUNNING) else Liveness.DEAD
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -244,14 +250,14 @@ class Transaction:
         while not lock.try_acquire(record):
             if (holder := lock.read()) is None:
                 continue  # Released in the meantime
-            if (liveness := holder.liveness()) == "dead":
+            if (liveness := holder.liveness()) is Liveness.DEAD:
                 msg = (
                     f"The workflow lock {lock.path} was left by {holder.describe()}, which no longer runs. "
                     "Make sure none of the jobs it may have submitted is left, then remove the lock."
                 )
                 raise CommandOutcome(Outcome.NEEDS_RECOVERY, msg)
             if (remaining := deadline - time.monotonic()) <= 0:
-                msg = f"The workflow is busy with {holder.describe()} ({liveness}), please retry later."
+                msg = f"The workflow is busy with {holder.describe()} ({liveness.value}), please retry later."
                 raise CommandOutcome(Outcome.BUSY, msg)
             if logger is not None and waiting_for != holder.holder:
                 logger.info(f"Waiting for {holder.describe()} to finish ...")  # noqa: G004

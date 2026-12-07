@@ -15,7 +15,7 @@ import pytest
 from sirocco.engines.standalone import CommandOutcome, Outcome, Transaction, WorkflowState, WorkflowStatus
 from sirocco.engines.standalone.scheduler import JOBID_ENV_VAR, SCHEDULER_ENV_VAR, Scheduler, UnknownJobError
 from sirocco.engines.standalone.state import STATE_FILE_NAME, StateEntry, TaskStatus
-from sirocco.engines.standalone.transaction import CONTROL_DIR_NAME, LOCK_FILE_NAME, HolderRecord, Lock
+from sirocco.engines.standalone.transaction import CONTROL_DIR_NAME, LOCK_FILE_NAME, HolderRecord, Liveness, Lock
 
 if TYPE_CHECKING:
     from multiprocessing.synchronize import Event
@@ -143,13 +143,13 @@ def test_lock_race(tmp_path):
 @pytest.mark.parametrize(
     ("record_changes", "status", "liveness"),
     [
-        ({"jobid": "12", "scheduler": "status"}, TaskStatus.RUNNING, "alive"),
-        ({"jobid": "12", "scheduler": "status"}, TaskStatus.WAITING, "alive"),
-        ({"jobid": "12", "scheduler": "status"}, TaskStatus.COMPLETED, "dead"),
-        ({"jobid": "12", "scheduler": "status"}, TaskStatus.FAILED, "dead"),
-        ({"jobid": "12", "scheduler": "status"}, None, "dead"),  # unknown to the scheduler
-        ({"jobid": "12", "scheduler": "unregistered"}, TaskStatus.COMPLETED, "unknown"),
-        ({}, None, "unknown"),  # interactive command on another host
+        ({"jobid": "12", "scheduler": "status"}, TaskStatus.RUNNING, Liveness.ALIVE),
+        ({"jobid": "12", "scheduler": "status"}, TaskStatus.WAITING, Liveness.ALIVE),
+        ({"jobid": "12", "scheduler": "status"}, TaskStatus.COMPLETED, Liveness.DEAD),
+        ({"jobid": "12", "scheduler": "status"}, TaskStatus.FAILED, Liveness.DEAD),
+        ({"jobid": "12", "scheduler": "status"}, None, Liveness.DEAD),  # unknown to the scheduler
+        ({"jobid": "12", "scheduler": "unregistered"}, TaskStatus.COMPLETED, Liveness.UNKNOWN),
+        ({}, None, Liveness.UNKNOWN),  # interactive command on another host
     ],
 )
 def test_holder_on_another_host(record_changes, status, liveness, status_scheduler):
@@ -161,10 +161,10 @@ def test_holder_on_another_host(record_changes, status, liveness, status_schedul
 
 def test_holder_on_this_host():
     record = HolderRecord.current("start")
-    assert record.liveness() == "alive"
-    assert replace(record, pid=dead_pid()).liveness() == "dead"
+    assert record.liveness() == Liveness.ALIVE
+    assert replace(record, pid=dead_pid()).liveness() == Liveness.DEAD
     if record.start is not None:  # Linux: a reused pid has another start
-        assert replace(record, start="other-boot:0").liveness() == "dead"
+        assert replace(record, start="other-boot:0").liveness() == Liveness.DEAD
 
 
 @pytest.mark.usefixtures("status_scheduler")
