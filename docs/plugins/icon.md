@@ -82,7 +82,7 @@ This list regularly gets extended as use cases start to cover more ICON features
 - Supported `io_nml:restart_write_mode` values are `"sync"`, `"async"`, `"joint procs multifile"`, or `"dedicated procs multifile"`. A blank mode selects `"sync"` with zero restart writers and `"async"` otherwise.
 - Link the associated data as `multifile_restart_{model.name}.mfr` for multifile modes, or `restart_{model.name}_DOM01.nc`, etc. for single-file modes.
 
-Using nested domains is supported only through the namelist. If instead the [`dynamics_grid_file`](#dynamics_grid_file) port is supplied, this takes precedence over the namelist and selects one domain.
+With `sync` and `async` modes, the number of domains is the number of entries in `grid_nml > dynamics_grid_filename`, or 1 if the [`dynamics_grid_file`](#dynamics_grid_file) port is used. Note that multiple domains are not supported through ports yet: ports such as `dynamics_grid_file` accept a single data instance, see [#317](https://github.com/C2SM/Sirocco/issues/317).
 
 #### `dynamics_grid_file`
 
@@ -93,7 +93,7 @@ Using nested domains is supported only through the namelist. If instead the [`dy
 **actions**:
 
 - If the associated data is generated, link it in the task run directory with its original name.
-- This port accepts exactly one grid. To configure multiple domains, omit this port and set the grid filenames directly in `grid_nml > dynamics_grid_filename`.
+- Reflect data path in `grid_nml > dynamics_grid_filename`.
 
 #### `ifs2icon`
 
