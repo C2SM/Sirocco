@@ -31,7 +31,7 @@ from sirocco.core.tasks.icon_task.ports import IconPort
 from sirocco.engines.standalone.plugin_handlers.plugin_handler import PluginHandler
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
 
     from sirocco import core
 
@@ -170,42 +170,26 @@ class IconPortHandler:
 # =========== Special ports ===========
 
 
-class RestartPortHandler(IconPortHandler):
-    def get_restart_data[D: core.Data](self, model: core.IconModel, data_list: Sequence[D]) -> D | None:
-        """The single data node of the port, if any, after checking the restart mode of `model`"""
-        restart_write_mode = model.namelist["io_nml"].get("restart_write_mode")
-        if restart_write_mode != "joint procs multifile":
-            msg = f"Only supported restart_write_mode is 'joint procs multifile', got {restart_write_mode!r}"
-            raise ValueError(msg)
-        # Ignore empty restart port or possible when conditions
-        if not data_list:
-            return None
-        if len(data_list) > 1:
-            msg = f"port '{self.port.port_name}' only accepts a single data object"
-            raise ValueError(msg)
-        return data_list[0]
-
-    @staticmethod
-    def restart_path(model: core.IconModel, rundir: Path) -> Path:
-        return rundir / f"multifile_restart_{model.name}.mfr"
-
-
-class RestartInPortHandler(RestartPortHandler):
+class RestartInPortHandler(IconPortHandler):
     special_port = core_icon_ports.restart_in_port
 
     def __call__(self, model: core.IconModel, rundir: Path, input_paths: Mapping[str, Path]) -> OUTPUT_PATHS_T:
-        if (data := self.get_restart_data(model, model.inputs[self.port.port_name])) is not None:
-            self.restart_path(model, rundir).symlink_to(input_paths[data.label])
+        # Ignore empty restart port or possible when conditions
+        if not (data_list := model.inputs[self.port.port_name]):
+            return []
+        for name, data in zip(model.restart_link_names, data_list, strict=True):
+            (rundir / name).symlink_to(input_paths[data.label])
         return []
 
 
-class RestartOutPortHandler(RestartPortHandler):
+class RestartOutPortHandler(IconPortHandler):
     special_port = core_icon_ports.restart_out_port
 
     def __call__(self, model: core.IconModel, rundir: Path, input_paths: Mapping[str, Path]) -> OUTPUT_PATHS_T:  # noqa: ARG002
-        if (data := self.get_restart_data(model, model.outputs[self.port.port_name])) is None:
+        # Ignore empty restart port or possible when conditions
+        if not (data_list := model.outputs[self.port.port_name]):
             return []
-        return [(data, self.restart_path(model, rundir))]
+        return [(data, rundir / name) for name, data in zip(model.restart_link_names, data_list, strict=True)]
 
 
 class OutputStreamsPortHandler(IconPortHandler):
@@ -245,7 +229,7 @@ class FinishStatusPortHandler(IconPortHandler):
         return [(output_data[0], rundir / f"finish_{model.name}.status")]
 
 
-class OceanRestartInitPortHandler(RestartPortHandler):
+class OceanRestartInitPortHandler(IconPortHandler):
     """Initialize the ocean state from a restart file without making the whole task a restart run"""
 
     special_port = core_icon_ports.ocean_restart_init_port
@@ -259,7 +243,7 @@ class OceanRestartInitPortHandler(RestartPortHandler):
         if not model.namelist.get("ocean_initialConditions_nml", {}).get("initialize_fromRestart", False):
             msg = f"task {model.task_label}, model {model.name}: port '{self.port.port_name}' requires 'initialize_fromRestart = .true.' in 'ocean_initialConditions_nml'"
             raise ValueError(msg)
-        self.restart_path(model, rundir).symlink_to(input_paths[data_list[0].label])
+        (rundir / model.restart_link_names[0]).symlink_to(input_paths[data_list[0].label])
         return []
 
 

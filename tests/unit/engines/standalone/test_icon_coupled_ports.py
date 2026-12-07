@@ -49,6 +49,18 @@ def test_ocean_restart_init_first_chunk(applied_handlers, data_dir):
 
 
 @pytest.mark.parametrize("config_case", ["coupled"])
+def test_ocean_restart_init_sync_mode(icon_handlers, data_dir):
+    task_handler = icon_handlers[0]
+    ocean = task_handler.task.models["ocean"]
+    ocean.namelist["io_nml"]["restart_write_mode"] = "sync"
+    ocean.set_restart_link_names()
+    task_handler.apply_port("ocean_restart_init", ocean)
+    rundir = task_handler.get_rundir()
+    assert (rundir / "restart_ocean_DOM01.nc").readlink() == data_dir / "spinup_restart"
+    assert not (rundir / "multifile_restart_ocean.mfr").exists()
+
+
+@pytest.mark.parametrize("config_case", ["coupled"])
 def test_ocean_restart_init_requires_namelist_flag(icon_handlers):
     task_handler = icon_handlers[0]
     ocean = task_handler.task.models["ocean"]

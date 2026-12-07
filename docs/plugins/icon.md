@@ -75,12 +75,14 @@ This list regularly gets extended as use cases start to cover more ICON features
 
 **component types**: atmosphere, ocean
 <br>
-**data instances**: 1
+**data instances**: 1 for multifile modes; one per domain for `sync` and `async` modes.
 <br>
 **actions**:
 
-- Check `io_nml:restart_write_mode` for supported options, so far only `"joint procs multifile"`.
-- Link the associated data as `multifile_restart_{model.name}.mfr` in the task run directory.
+- Supported `io_nml:restart_write_mode` values are `"sync"`, `"async"`, `"joint procs multifile"`, or `"dedicated procs multifile"`. A blank mode selects `"sync"` without restart procs (`exe > cpu/gpu > procs > <model> > restart: 0`) and `"async"` otherwise.
+- Link the associated data as `multifile_restart_{model.name}.mfr` for multifile modes, or `restart_{model.name}_DOM01.nc`, etc. for single-file modes.
+
+With `sync` and `async` modes, the number of domains is the number of entries in `grid_nml > dynamics_grid_filename`, or 1 if the [`dynamics_grid_file`](#dynamics_grid_file) port is used. Note that multiple domains are not supported through ports yet: ports such as `dynamics_grid_file` accept a single data instance, see [#317](https://github.com/C2SM/Sirocco/issues/317).
 
 #### `dynamics_grid_file`
 
@@ -427,11 +429,11 @@ This list regularly gets extended as use cases start to cover more ICON features
 
 **component types**: atmosphere, ocean
 <br>
-**data instances**: 1
+**data instances**: 1 for multifile modes; one per domain for `sync` and `async` modes.
 <br>
 **actions**:
 
-- Check `io_nml:restart_write_mode` for supported options, so far only `"joint procs multifile"`.
+- Check `io_nml:restart_write_mode` for supported options.
 
 #### `output_streams`
 
@@ -561,7 +563,7 @@ A task is **restarting** when its [`restart_in`](#restart_in) port links some da
 Conversely, Sirocco relies on the following entries, which thus have to be correctly set by the user:
 
 - `master_model_nml` (and `jsb_model_nml`) in `icon_master.namelist`: `model_name`, which must match the [component](#components) names, `model_namelist_filename`, which must be the file name of one of the provided `namelists`, and `model_type` for `master_model_nml`.
-- `io_nml > restart_write_mode` must be `"joint procs multifile"` for models using the [`restart_in`](#restart_in) or [`restart_out`](#restart_out) ports.
+- `io_nml > restart_write_mode` and the allocated restart processes must be consistent with the modes described under [`restart_in`](#restart_in).
 - `output_nml` sections, see the [`output_streams`](#output_streams) port.
 
 

@@ -630,6 +630,11 @@ class ConfigIconExeProc:
     restart: int = 0
     streams: int = 0
 
+    def __post_init__(self) -> None:
+        if self.restart < 0:
+            msg = "ICON process count 'restart' must be non-negative"
+            raise ValueError(msg)
+
     @property
     def tot_io_procs(self) -> int:
         return self.prefetch + self.restart + self.streams

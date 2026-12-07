@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 from sirocco.core.graph_items import Task
 from sirocco.core.namelistfile import NamelistFile
 from sirocco.core.tasks.icon_task.models import IconModel, ModelType
-from sirocco.core.tasks.icon_task.ports import restart_in_port
+from sirocco.core.tasks.icon_task.ports import (
+    ocean_restart_init_port,
+    restart_in_port,
+    restart_out_port,
+)
 from sirocco.core.tasks.icon_task.task_distribution import (
     RankInfo,
     allocate_tasks_from_weights,
@@ -61,6 +65,7 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
 
         # Allocate ranks
         self.allocate_ranks()
+        self.configure_restarts()
 
         # Validate wrapper script
         # TODO: Remove this once aiida-icon is synced with standalone
@@ -248,6 +253,30 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
 
         return min_rank
 
+    @staticmethod
+    def _validate_model_restart_ports(model: IconModel) -> None:
+        """Validate restart port counts against the stored link names."""
+        names = model.restart_link_names
+        for port, data in (
+            (restart_in_port.port_name, model.inputs.get(restart_in_port.port_name, [])),
+            (restart_out_port.port_name, model.outputs.get(restart_out_port.port_name, [])),
+        ):
+            if data and len(data) != len(names):
+                msg = f"task {model.task_label}, model {model.name}: port '{port}' requires {len(names)} data object(s), in order {names}"
+                raise ValueError(msg)
+
+    def configure_restarts(self) -> None:
+        """Set restart names once and validate settings and I/O counts.
+
+        Only models declaring a restart port are concerned: Sirocco does not handle the restarts of other models.
+        """
+        restart_ports = {port.port_name for port in (restart_in_port, restart_out_port, ocean_restart_init_port)}
+        for model in self.master_models.values():
+            if restart_ports.isdisjoint(chain(model.inputs, model.outputs)):
+                continue
+            model.set_restart_link_names()
+            self._validate_model_restart_ports(model)
+
     def update_icon_namelists_from_workflow(self) -> None:
         cycle_point = self.check_dates()
         # NOTE: checkpointTimeIntval is left to the user (e.g. 5-day checkpoints in monthly cycles)
@@ -316,7 +345,7 @@ class IconTask(yaml_data_models.ConfigIconTaskSpecs, Task):
         # Check if all master models have the same restart status
         for model in self.master_models.values():
             if bool(model.inputs.get(restart_in_port.port_name, False)) != restart_ref:
-                msg = f"{self.label}: All CON models must have the same restart status"
+                msg = f"{self.label}: All ICON models must have the same restart status"
                 raise ValueError(msg)
         return restart_ref
 
