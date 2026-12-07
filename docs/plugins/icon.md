@@ -79,7 +79,7 @@ This list regularly gets extended as use cases start to cover more ICON features
 <br>
 **actions**:
 
-- Supported `io_nml:restart_write_mode` values are `"sync"`, `"async"`, `"joint procs multifile"`, or `"dedicated procs multifile"`. A blank mode selects `"sync"` with zero restart writers and `"async"` otherwise.
+- Supported `io_nml:restart_write_mode` values are `"sync"`, `"async"`, `"joint procs multifile"`, or `"dedicated procs multifile"`. A blank mode selects `"sync"` without restart procs (`exe > cpu/gpu > procs > <model> > restart: 0`) and `"async"` otherwise.
 - Link the associated data as `multifile_restart_{model.name}.mfr` for multifile modes, or `restart_{model.name}_DOM01.nc`, etc. for single-file modes.
 
 With `sync` and `async` modes, the number of domains is the number of entries in `grid_nml > dynamics_grid_filename`, or 1 if the [`dynamics_grid_file`](#dynamics_grid_file) port is used. Note that multiple domains are not supported through ports yet: ports such as `dynamics_grid_file` accept a single data instance, see [#317](https://github.com/C2SM/Sirocco/issues/317).
