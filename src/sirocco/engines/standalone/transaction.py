@@ -229,7 +229,7 @@ class Lock:
             stream.flush()
             os.fsync(stream.fileno())
         try:
-            os.link(tmp_path, self.path)
+            self.path.hardlink_to(tmp_path)
         except FileExistsError:
             # NFS can report a lost reply to a successful link as a failure: the link count tells
             return tmp_path.stat().st_nlink == 2  # noqa: PLR2004 (the temporary file and the lock)
