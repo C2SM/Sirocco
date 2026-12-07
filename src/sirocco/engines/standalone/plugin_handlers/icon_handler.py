@@ -243,7 +243,7 @@ class OceanRestartInitPortHandler(IconPortHandler):
         if not model.namelist.get("ocean_initialConditions_nml", {}).get("initialize_fromRestart", False):
             msg = f"task {model.task_label}, model {model.name}: port '{self.port.port_name}' requires 'initialize_fromRestart = .true.' in 'ocean_initialConditions_nml'"
             raise ValueError(msg)
-        (rundir / f"multifile_restart_{model.name}.mfr").symlink_to(input_paths[data_list[0].label])
+        (rundir / model.restart_link_names[0]).symlink_to(input_paths[data_list[0].label])
         return []
 
 
