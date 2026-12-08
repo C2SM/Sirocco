@@ -169,12 +169,13 @@ def test_holder_on_another_host(job, status, liveness, status_scheduler):
     assert holder.liveness() == liveness
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="liveness on the holder's host needs `/proc`")
 def test_holder_on_this_host():
     process = HolderProcess.from_current_process()
     assert process.liveness() == Liveness.ALIVE
     assert replace(process, pid=dead_pid()).liveness() == Liveness.DEAD
-    if process.start is not None:  # Linux: a reused pid has another start
-        assert replace(process, start="other-boot:0").liveness() == Liveness.DEAD
+    assert replace(process, start="other-boot:0").liveness() == Liveness.DEAD  # A reused pid has another start
+    assert replace(process, start=None).liveness() == Liveness.UNKNOWN  # Recorded without `/proc`
 
 
 @pytest.mark.usefixtures("status_scheduler")

@@ -124,15 +124,9 @@ class HolderProcess:
 
     def liveness(self) -> Liveness:
         """Whether the process still runs, only meaningful on its `host`"""
-        if self.start is not None:
-            return Liveness.ALIVE if process_start(self.pid) == self.start else Liveness.DEAD
-        try:
-            os.kill(self.pid, 0)
-        except ProcessLookupError:
-            return Liveness.DEAD
-        except PermissionError:
-            return Liveness.ALIVE  # Exists, but belongs to another user
-        return Liveness.ALIVE
+        if self.start is None:
+            return Liveness.UNKNOWN  # Recorded without `/proc`, e.g. not on Linux
+        return Liveness.ALIVE if process_start(self.pid) == self.start else Liveness.DEAD
 
 
 @dataclass(kw_only=True, frozen=True)
