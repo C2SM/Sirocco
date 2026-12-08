@@ -47,7 +47,7 @@ from sirocco.engines.standalone.scheduler import (
     Scheduler,
     UnknownJobError,
 )
-from sirocco.engines.standalone.state import TaskStatus
+from sirocco.engines.standalone.state import STATE_FILE_NAME, TaskStatus
 from sirocco.parsing.yaml_data_models import ConfigWorkflow
 
 if TYPE_CHECKING:
@@ -178,7 +178,7 @@ class Simulation:
         self, name: Literal["start", "continue", "stop", "restart"], mode: STOP_MODE_T = "cool-down"
     ) -> WorkflowState:
         """Run command `name` in a transaction, `continue` as the continuation job of the state"""
-        if name == "continue" and (state := WorkflowState.read(self.run_root / StandaloneEngine.STATE_FILE_NAME)):
+        if name == "continue" and (state := WorkflowState.read(self.run_root / STATE_FILE_NAME)):
             self.monkeypatch.setenv(JOBID_ENV_VAR, state.sirocco_jobid)
         with Transaction.begin(self.run_root, name, wait=0) as transaction:
             match name:
@@ -197,7 +197,7 @@ class Simulation:
         self.cluster.record(f"\n=== sirocco {name}")
         state = self.run(name, mode)
         self.cluster.record(f"status: {state.status.name}")
-        self.cluster.record(compact_state(self.run_root / StandaloneEngine.STATE_FILE_NAME))
+        self.cluster.record(compact_state(self.run_root / STATE_FILE_NAME))
         return state.status
 
     def loaded_engine(self) -> StandaloneEngine:
@@ -315,7 +315,7 @@ def test_continue_fencing(tmp_path, test_rootdir, monkeypatch):
         with pytest.raises(CommandOutcome, match="Continuation job orphan superseded") as outcome:
             sim.engine().continue_wf(transaction, logger=LOGGER)
         assert outcome.value.outcome == Outcome.NO_OP
-    assert WorkflowState.read(sim.run_root / StandaloneEngine.STATE_FILE_NAME) == started
+    assert WorkflowState.read(sim.run_root / STATE_FILE_NAME) == started
     assert sim.run("continue").revision == started.revision + 1
 
 
@@ -343,7 +343,7 @@ def test_renamed_task(tmp_path, test_rootdir, monkeypatch):
     sim = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch)
     state = sim.run("start")
     state.front[0][0].name = "renamed"  # As if the task was renamed in the config since
-    state.write(sim.run_root / StandaloneEngine.STATE_FILE_NAME)
+    state.write(sim.run_root / STATE_FILE_NAME)
     assert sim.run("stop").status == WorkflowStatus.STOPPED
     with pytest.raises(
         CommandOutcome, match="names task renamed__date_2026-01-01T00-00-00, which the config"

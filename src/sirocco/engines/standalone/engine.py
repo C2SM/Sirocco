@@ -130,7 +130,6 @@ def task_line(label: str, jobid: str, action: str, status: POINT_STATUS_T, rank:
 
 @dataclass(kw_only=True)
 class StandaloneEngine:
-    STATE_FILE_NAME: ClassVar[str] = STATE_FILE_NAME
     RUN_ROOT_NAME: ClassVar[str] = "run"
 
     workflow: Workflow = field(repr=False)
@@ -268,7 +267,7 @@ class StandaloneEngine:
 
     @property
     def state_file(self) -> Path:
-        return self.run_root / self.STATE_FILE_NAME
+        return self.run_root / STATE_FILE_NAME
 
     # =========== Methods to control the workflow, each in a transaction ===========
 
