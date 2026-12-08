@@ -44,7 +44,7 @@ from sirocco.engines.standalone.state import (
     STATE_FILE_NAME,
     Front,
     JobIdTable,
-    StateEntry,
+    TaskRecord,
     TaskStatus,
     WorkflowState,
     WorkflowStatus,
@@ -331,9 +331,9 @@ class StandaloneEngine:
             status=self.status,
             scheduler=self.scheduler.name,
             sirocco_jobid=self.jobids[self.sirocco_continue_task],
-            completed_tasks=[self.state_entry(task) for task in self.front.completed],
-            cool_down_tasks=[self.state_entry(task) for task in self.cool_down_tasks],
-            front=[[self.state_entry(task) for task in generation] for generation in self.front],
+            completed_tasks=[self.task_record(task) for task in self.front.completed],
+            cool_down_tasks=[self.task_record(task) for task in self.cool_down_tasks],
+            front=[[self.task_record(task) for task in generation] for generation in self.front],
         )
 
     def load_state(self, state: WorkflowState) -> None:
@@ -341,29 +341,29 @@ class StandaloneEngine:
         self.jobids[self.sirocco_continue_task] = state.sirocco_jobid
         self.status = state.status
         self.front = Front(depth=self.front_depth)
-        for entry in state.completed_tasks:
-            self.front.place(self.task_of(entry), COMPLETED)
+        for record in state.completed_tasks:
+            self.front.place(self.task_of(record), COMPLETED)
         for k, generation in enumerate(state.front):
-            for entry in generation:
-                self.front.place(self.task_of(entry), k)
+            for record in generation:
+                self.front.place(self.task_of(record), k)
         # Cool-down tasks are also listed in the front or among the completed tasks, which give their rank
-        self.cool_down_tasks = [self.task_of(entry) for entry in state.cool_down_tasks]
+        self.cool_down_tasks = [self.task_of(record) for record in state.cool_down_tasks]
 
-    def state_entry(self, task: core.Task) -> StateEntry:
-        """State file entry of `task`, with its job id"""
-        return StateEntry.from_task(task, self.jobids[task])
+    def task_record(self, task: core.Task) -> TaskRecord:
+        """State file record of `task`, with its job id"""
+        return TaskRecord.from_task(task, self.jobids[task])
 
-    def task_of(self, entry: StateEntry) -> core.Task:
-        """Graph task of a state file entry, its job id restored"""
+    def task_of(self, record: TaskRecord) -> core.Task:
+        """Graph task of a task record, its job id restored"""
         try:
-            task = self.workflow.tasks[entry.name, entry.graph_coordinates]
+            task = self.workflow.tasks[record.name, record.graph_coordinates]
         except (KeyError, ValueError) as e:
             msg = (
-                f"The workflow state names task {entry.label}, which the config doesn't define anymore."
+                f"The workflow state names task {record.label}, which the config doesn't define anymore."
                 " Start the workflow again with --cleanup."
             )
             raise CommandOutcome(Outcome.REFUSED, msg) from e
-        self.jobids[task] = entry.jobid
+        self.jobids[task] = record.jobid
         return task
 
     def add_to_front(self, task: core.Task, rank: int) -> None:
@@ -410,21 +410,26 @@ class StandaloneEngine:
         """Propagate front of submitted tasks and submit new ones"""
         # Handle first generation of the front
         newly_completed: list[core.Task] = []
-        failed_task: core.Task | None = None
+        # Several tasks may have failed: the continuation job starts once any of them ends
+        failed: list[core.Task] = []
         for task in self.front[0]:
             if (status := self.get_status(task)) == TaskStatus.COMPLETED:
                 newly_completed.append(task)
-            elif status == TaskStatus.FAILED and failed_task is None:
-                failed_task = task
+            elif status == TaskStatus.FAILED:
+                failed.append(task)
         # Promote completed tasks even if another one failed, so that `restart` doesn't run them again
         for task in newly_completed:
             self.front.promote(task)
             self.log_task(task, "COMPLETED", status="COMPLETED")
-        if failed_task is not None:
-            self.log_task(failed_task, "FAILED", status="FAILED")
+        if failed:
+            for task in failed:
+                self.log_task(task, "FAILED", status="FAILED")
             # Stop gracefully, as `sirocco stop --cool-down` does, so that `restart` picks up running tasks
-            self.cool_down_front()
-            self.logger.info(f"Workflow stopped in cool-down mode because {failed_task.label} failed")  # noqa: G004
+            front_records = [[self.task_record(task) for task in generation] for generation in self.front]
+            kept = stop_front(front_records, self.scheduler, "cool-down", self.logger)
+            self.cool_down_tasks.extend(self.task_of(record) for record in kept)
+            labels = ", ".join(task.label for task in failed)
+            self.logger.info(f"Workflow stopped in cool-down mode because {labels} failed")  # noqa: G004
             self.status = WorkflowStatus.FAILED
             return
 
@@ -439,17 +444,6 @@ class StandaloneEngine:
         # With a front of depth 1, that generation is the one of the tasks that just completed.
         last = self.front_depth - 1
         self.extend_front(last, newly_completed if last == 0 else self.front[last - 1])
-
-    def cool_down_front(self) -> None:
-        """Cancel the tasks of the front, except the rank 0 tasks that run or completed, kept as cool-down tasks"""
-        for generation in self.front:
-            for task in generation:
-                if self.front.rank(task) == 0 and self.get_status(task) in (TaskStatus.COMPLETED, TaskStatus.RUNNING):
-                    self.cool_down_tasks.append(task)
-                    self.log_task(task, "COOLING DOWN")
-                else:
-                    self.cancel(task)
-                    self.log_task(task, "CANCELED", status="FAILED")
 
     def auto_submit(self) -> None:
         """Submit next Sirocco task"""
@@ -477,6 +471,29 @@ def scheduler_class(name: str | None) -> type[Scheduler]:
     return scheduler_cls
 
 
+def stop_front(
+    front_records: list[list[TaskRecord]], scheduler: Scheduler, mode: STOP_MODE_T, logger: logging.Logger
+) -> list[TaskRecord]:
+    """Cancel the tasks of the front, except in cool-down mode the rank 0 tasks that run or completed, which are returned
+
+    The front is given as task records, so that `stop` works without the graph.
+    """
+    kept: list[TaskRecord] = []
+    for rank, generation in enumerate(front_records):
+        for record in generation:
+            if (
+                rank == 0
+                and mode == "cool-down"
+                and scheduler.get_status(record.jobid) in (TaskStatus.COMPLETED, TaskStatus.RUNNING)
+            ):
+                kept.append(record)
+                logger.info(task_line(record.label, record.jobid, "COOLING DOWN", "FRONT", rank))
+            else:
+                scheduler.cancel(record.jobid)
+                logger.info(task_line(record.label, record.jobid, "CANCELED", "FAILED", rank))
+    return kept
+
+
 def stop(transaction: Transaction, mode: STOP_MODE_T, logger: logging.Logger) -> WorkflowState:
     """Stop the workflow: cancel its continuation job and its front tasks
 
@@ -488,19 +505,7 @@ def stop(transaction: Transaction, mode: STOP_MODE_T, logger: logging.Logger) ->
         raise CommandOutcome(Outcome.NO_OP, "Workflow not running, no need to stop")
     scheduler = scheduler_class(state.scheduler)()
     scheduler.cancel(state.sirocco_jobid)
-    cool_down_tasks = list(state.cool_down_tasks)
-    for rank, generation in enumerate(state.front):
-        for entry in generation:
-            if (
-                rank == 0
-                and mode == "cool-down"
-                and scheduler.get_status(entry.jobid) in (TaskStatus.COMPLETED, TaskStatus.RUNNING)
-            ):
-                cool_down_tasks.append(entry)
-                logger.info(task_line(entry.label, entry.jobid, "COOLING DOWN", "FRONT", rank))
-            else:
-                scheduler.cancel(entry.jobid)
-                logger.info(task_line(entry.label, entry.jobid, "CANCELED", "FAILED", rank))
+    cool_down_tasks = state.cool_down_tasks + stop_front(state.front, scheduler, mode, logger)
     stopped = replace(
         state, status=WorkflowStatus.STOPPED, reason=None, sirocco_jobid=NO_ID, cool_down_tasks=cool_down_tasks
     )
@@ -517,13 +522,13 @@ def clean_up(transaction: Transaction) -> None:
         if state.status == WorkflowStatus.RUNNING:
             raise CommandOutcome(Outcome.REFUSED, "Workflow running, stop it before cleaning it up")
         scheduler = scheduler_class(state.scheduler)()
-        for entry in state.cool_down_tasks:
+        for record in state.cool_down_tasks:
             try:
-                status = scheduler.get_status(entry.jobid)
+                status = scheduler.get_status(record.jobid)
             except UnknownJobError:
                 continue
             if status in (TaskStatus.WAITING, TaskStatus.RUNNING):
-                msg = f"Task {entry.label} (job {entry.jobid}) still runs since a cool-down stop, cannot clean up"
+                msg = f"Task {record.label} (job {record.jobid}) still runs since a cool-down stop, cannot clean up"
                 raise CommandOutcome(Outcome.REFUSED, msg)
     # The state first: an interrupted cleanup leaves a workflow that didn't start
     transaction.discard_state()

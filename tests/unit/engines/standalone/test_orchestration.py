@@ -357,3 +357,18 @@ def test_renamed_task(tmp_path, test_rootdir, monkeypatch):
     assert restarted.revision == 1
     assert restarted.run_id != state.run_id
     assert not (sim.run_root / "leftover").exists()
+
+
+def test_several_failures(tmp_path, test_rootdir, monkeypatch, caplog):
+    """All tasks that failed before the continuation job ran are reported, none is kept"""
+    sim = simulation("parameters", tmp_path, test_rootdir, monkeypatch)
+    sim.run("start")
+    engine = sim.loaded_engine()
+    first, second = engine.front[0][:2]
+    sim.set_status(engine, first, TaskStatus.FAILED)
+    sim.set_status(engine, second, TaskStatus.FAILED)
+    with caplog.at_level(logging.INFO, logger=LOGGER.name):
+        state = sim.run("continue")
+    assert state.status == WorkflowStatus.FAILED
+    assert state.cool_down_tasks == []
+    assert f"because {first.label}, {second.label} failed" in caplog.text

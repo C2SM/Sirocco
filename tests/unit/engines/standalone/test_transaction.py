@@ -14,7 +14,7 @@ import pytest
 
 from sirocco.engines.standalone import CommandOutcome, Outcome, Transaction, WorkflowState, WorkflowStatus
 from sirocco.engines.standalone.scheduler import JOBID_ENV_VAR, SCHEDULER_ENV_VAR, Scheduler, UnknownJobError
-from sirocco.engines.standalone.state import STATE_FILE_NAME, StateEntry, TaskStatus
+from sirocco.engines.standalone.state import STATE_FILE_NAME, TaskRecord, TaskStatus
 from sirocco.engines.standalone.transaction import (
     CONTROL_DIR_NAME,
     LOCK_FILE_NAME,
@@ -200,6 +200,6 @@ def test_commits(tmp_path):
     assert sorted(path.name for path in tmp_path.iterdir()) == [CONTROL_DIR_NAME, STATE_FILE_NAME]  # no tmp file
 
 
-def test_state_entry_label():
-    entry = StateEntry(name="icon", coordinates={"date": "2026-01-01T00:00:00", "member": 2}, jobid="12")
-    assert entry.label == "icon__date_2026-01-01T00-00-00__member_2"
+def test_task_record_label():
+    record = TaskRecord(name="icon", coordinates={"date": "2026-01-01T00:00:00", "member": 2}, jobid="12")
+    assert record.label == "icon__date_2026-01-01T00-00-00__member_2"

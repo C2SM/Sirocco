@@ -13,7 +13,7 @@ Neither holds an entry for tasks the engine has not submitted yet, so no
 engine-side copy of the graph is ever built.
 
 `WorkflowState` is the content of the state file itself: a header and task
-entries (labels and job ids), without the graph. Stopping a workflow only needs
+records (labels and job ids), without the graph. Stopping a workflow only needs
 it, so that it works even when the config is broken or no longer matches the
 state. The commands that move the front forward resolve it in the graph.
 """
@@ -132,8 +132,8 @@ class Front:
 
 
 @dataclass(kw_only=True)
-class StateEntry:
-    """Task entry of the state file: the task identity (name and coordinates) and its job id
+class TaskRecord:
+    """Task as recorded in the state file: the task identity (name and coordinates) and its job id
 
     Coordinates are kept as written in the file, with dates as ISO strings.
     """
@@ -158,8 +158,8 @@ class StateEntry:
         return cls(name=task.name, coordinates=coordinates, jobid=jobid)
 
     @classmethod
-    def from_yaml(cls, yaml_entry: dict[str, dict[str, Any]]) -> Self:
-        name, specs = next(iter(yaml_entry.items()))
+    def from_yaml(cls, yaml_record: dict[str, dict[str, Any]]) -> Self:
+        name, specs = next(iter(yaml_record.items()))
         return cls(name=name, coordinates=dict(specs["coordinates"]), jobid=specs["jobid"])
 
     def to_yaml(self) -> dict[str, dict[str, Any]]:
@@ -186,9 +186,9 @@ class WorkflowState:
     scheduler: str | None = None
     committed_by: dict[str, str] | None = None
     sirocco_jobid: str = NO_ID
-    completed_tasks: list[StateEntry] = field(default_factory=list)
-    cool_down_tasks: list[StateEntry] = field(default_factory=list)
-    front: list[list[StateEntry]] = field(default_factory=list)
+    completed_tasks: list[TaskRecord] = field(default_factory=list)
+    cool_down_tasks: list[TaskRecord] = field(default_factory=list)
+    front: list[list[TaskRecord]] = field(default_factory=list)
 
     @classmethod
     def read(cls, path: Path) -> Self | None:
@@ -204,9 +204,11 @@ class WorkflowState:
             scheduler=yaml_state["scheduler"],
             committed_by=yaml_state["committed_by"],
             sirocco_jobid=yaml_state["sirocco_jobid"],
-            completed_tasks=[StateEntry.from_yaml(entry) for entry in yaml_state["completed_tasks"]],
-            cool_down_tasks=[StateEntry.from_yaml(entry) for entry in yaml_state["cool_down_tasks"]],
-            front=[[StateEntry.from_yaml(entry) for entry in generation] for generation in yaml_state["front"]],
+            completed_tasks=[TaskRecord.from_yaml(yaml_record) for yaml_record in yaml_state["completed_tasks"]],
+            cool_down_tasks=[TaskRecord.from_yaml(yaml_record) for yaml_record in yaml_state["cool_down_tasks"]],
+            front=[
+                [TaskRecord.from_yaml(yaml_record) for yaml_record in generation] for generation in yaml_state["front"]
+            ],
         )
 
     def write(self, path: Path) -> None:
@@ -223,9 +225,9 @@ class WorkflowState:
             "scheduler": self.scheduler,
             "committed_by": self.committed_by,
             "sirocco_jobid": self.sirocco_jobid,
-            "completed_tasks": [entry.to_yaml() for entry in self.completed_tasks],
-            "cool_down_tasks": [entry.to_yaml() for entry in self.cool_down_tasks],
-            "front": [[entry.to_yaml() for entry in generation] for generation in self.front],
+            "completed_tasks": [record.to_yaml() for record in self.completed_tasks],
+            "cool_down_tasks": [record.to_yaml() for record in self.cool_down_tasks],
+            "front": [[record.to_yaml() for record in generation] for generation in self.front],
         }
         tmp_path = path.with_name(f".{path.name}.tmp")
         with tmp_path.open("w") as stream:
