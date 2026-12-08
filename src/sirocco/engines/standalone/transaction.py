@@ -285,7 +285,7 @@ class Transaction:
         candidate_holder = LockHolder.from_current_process(command, transaction)
         deadline = time.monotonic() + wait
         pause = 1.0
-        waiting_for: str | None = None
+        waiting_for_id: str | None = None
         while not lock.try_acquire(candidate_holder):
             if (existing_holder := lock.read()) is None:
                 continue  # Released in the meantime
@@ -298,9 +298,9 @@ class Transaction:
             if (remaining := deadline - time.monotonic()) <= 0:
                 msg = f"The workflow is busy with {existing_holder.describe()} ({liveness.value}), please retry later."
                 raise CommandOutcome(Outcome.BUSY, msg)
-            if logger is not None and waiting_for != existing_holder.id:
+            if logger is not None and waiting_for_id != existing_holder.id:
                 logger.info(f"Waiting for {existing_holder.describe()} to finish ...")  # noqa: G004
-                waiting_for = existing_holder.id
+                waiting_for_id = existing_holder.id
             time.sleep(min(pause, remaining))
             pause = min(2 * pause, MAX_WAIT_STEP)
         try:
