@@ -54,10 +54,10 @@ class TaskStatus(enum.Enum):
 class WorkflowStatus(enum.Enum):
     """Status of the workflow, as committed to the state file"""
 
-    RUNNING = 0
-    STOPPED = 1
-    COMPLETED = 2
-    FAILED = 3
+    RUNNING = "running"
+    STOPPED = "stopped"
+    COMPLETED = "completed"
+    FAILED = "failed"
 
 
 @dataclass(kw_only=True)

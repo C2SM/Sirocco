@@ -294,7 +294,7 @@ class StandaloneEngine:
             msg = "`sirocco continue` only runs in the continuation job of the workflow"
             raise CommandOutcome(Outcome.REFUSED, msg)
         if state.sirocco_jobid != jobid:
-            msg = f"Continuation job {jobid} superseded, the workflow is {state.status.name.lower()}"
+            msg = f"Continuation job {jobid} superseded, the workflow is {state.status.value}"
             if state.sirocco_jobid != NO_ID:
                 msg += f" with continuation job {state.sirocco_jobid}"
             raise CommandOutcome(Outcome.NO_OP, msg)
