@@ -313,7 +313,7 @@ class Transaction:
         """Commit `state`, the next revision of the committed state, or the first one of a new run"""
         committed = replace(
             state,
-            run=(self.state.run if self.state is not None else None) or uuid.uuid4().hex,
+            run_id=(self.state.run_id if self.state is not None else None) or uuid.uuid4().hex,
             revision=(self.state.revision if self.state is not None else 0) + 1,
             committed_by={
                 "transaction": self.holder.transaction,

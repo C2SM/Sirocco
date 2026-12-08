@@ -190,13 +190,13 @@ def test_commits(tmp_path):
         first = transaction.commit(WorkflowState(status=WorkflowStatus.RUNNING))
     assert first.committed_by is not None
     assert (first.revision, first.committed_by["transaction"]) == (1, "first")
-    assert first.run is not None
+    assert first.run_id is not None
     with Transaction.begin(tmp_path, "stop", wait=0) as transaction:
         assert transaction.state == first
         second = transaction.commit(replace(transaction.state, status=WorkflowStatus.STOPPED))
     assert WorkflowState.read(tmp_path / STATE_FILE_NAME) == second
     assert second.committed_by is not None
-    assert (second.run, second.revision, second.committed_by["command"]) == (first.run, 2, "stop")
+    assert (second.run_id, second.revision, second.committed_by["command"]) == (first.run_id, 2, "stop")
     assert sorted(path.name for path in tmp_path.iterdir()) == [CONTROL_DIR_NAME, STATE_FILE_NAME]  # no tmp file
 
 
@@ -216,11 +216,11 @@ def test_state_without_header(sirocco_jobid, front, status, tmp_path):
     )
     state = WorkflowState.read(state_file)
     assert state is not None
-    assert (state.run, state.revision, state.status) == (None, 0, status)
+    assert (state.run_id, state.revision, state.status) == (None, 0, status)
     with Transaction.begin(tmp_path, "stop", wait=0) as transaction:
         committed = transaction.commit(replace(state, status=WorkflowStatus.STOPPED))
     assert committed.revision == 1
-    assert committed.run is not None
+    assert committed.run_id is not None
 
 
 def test_state_entry_label():

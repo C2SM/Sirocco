@@ -355,5 +355,5 @@ def test_renamed_task(tmp_path, test_rootdir, monkeypatch):
         clean_up(transaction)
         restarted = sim.engine().start(transaction, logger=LOGGER)
     assert restarted.revision == 1
-    assert restarted.run != state.run
+    assert restarted.run_id != state.run_id
     assert not (sim.run_root / "leftover").exists()
