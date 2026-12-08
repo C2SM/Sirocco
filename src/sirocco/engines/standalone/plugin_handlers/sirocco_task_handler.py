@@ -61,6 +61,6 @@ class SiroccoTaskHandler(PluginHandler[SiroccoContinueTask]):
         cmd: list[str] = ["exec", "sirocco"]
         if os.environ.get("NO_COLOR") == "1":
             cmd.append("--no-ansi")
-        cmd.append(f"continue --from_wf {self.task.config_rootdir}")
+        cmd.append(f"continue {self.task.config_rootdir}")
         lines.append(" ".join(cmd))
         return lines

@@ -407,20 +407,11 @@ def stop(
 def continue_wf(
     config_dir: CONFIG_DIR_ARG_T = Path("."),
     *,
-    from_wf: Annotated[
-        bool,
-        typer.Option(
-            "--from_wf",
-            help="Specify command is executed from a running worflow (as opposed to interactively)",
-        ),
-    ] = False,
     wait: WAIT_OPTION_T = CONTINUE_WAIT,
 ):
+    # Only for the continuation job: refused elsewhere (see `StandaloneEngine.continue_wf`)
     std_console = Console(force_terminal=True, color_system="truecolor", highlight=False)
     std_console.print(add_now())
-    if not from_wf:
-        msg = "Do not use interactively, the continue command is reserved for internal use"
-        raise ValueError(msg)
     config_rootdir = config_dir.resolve()
     std_console.print(f"{CmdStatus.PLAY} Continue workflow ...")
     logger = get_logger("std", config_rootdir)

@@ -36,7 +36,7 @@ export N_NODES=1
 export SIROCCO_SCHEDULER=slurm
 export SIROCCO_JOBID=${FAKE_JOB_ID}
 
-exec sirocco continue --from_wf <ROOTDIR>
+exec sirocco continue <ROOTDIR>
 ---
 status: RUNNING
 --- state revision 1, RUNNING (continuation job 1003)
