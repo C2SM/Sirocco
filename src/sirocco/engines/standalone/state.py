@@ -201,16 +201,17 @@ class WorkflowState:
         yaml_state = YAML(typ="safe", pure=True).load(path)
         front = [[StateEntry.from_yaml(entry) for entry in generation] for generation in yaml_state["front"]]
         sirocco_jobid = yaml_state["sirocco_jobid"]
-        if (status := yaml_state.get("status")) is None:
-            # No header, written by an earlier version
-            if sirocco_jobid != NO_ID:
-                status = WorkflowStatus.RUNNING.name
-            else:
-                status = (WorkflowStatus.STOPPED if any(front) else WorkflowStatus.COMPLETED).name
+        if (status_name := yaml_state.get("status")) is not None:
+            status = WorkflowStatus[status_name]
+        # No header, written by an earlier version
+        elif sirocco_jobid != NO_ID:
+            status = WorkflowStatus.RUNNING
+        else:
+            status = WorkflowStatus.STOPPED if any(front) else WorkflowStatus.COMPLETED
         return cls(
             run=yaml_state.get("run"),
             revision=yaml_state.get("revision", 0),
-            status=WorkflowStatus[status],
+            status=status,
             reason=yaml_state.get("reason"),
             scheduler=yaml_state.get("scheduler"),
             committed_by=yaml_state.get("committed_by"),
