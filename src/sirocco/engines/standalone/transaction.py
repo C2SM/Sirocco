@@ -304,7 +304,7 @@ class Transaction:
             time.sleep(min(pause, remaining))
             pause = min(2 * pause, MAX_WAIT_STEP)
         try:
-            # Read again under the lock: another transaction may have committed while waiting
+             # Read only now, under the lock: another transaction may have committed while waiting
             yield cls(run_root=run_root, holder=candidate_holder, state=WorkflowState.read(run_root / STATE_FILE_NAME))
         finally:
             lock.release()
