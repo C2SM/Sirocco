@@ -177,9 +177,6 @@ class WorkflowState:
     - `status` and `reason`: status of the workflow and why it stopped when not on user request,
     - `scheduler`: scheduler running the jobs of the run,
     - `committed_by`: transaction id, command and time of the last commit.
-
-    A state file without header, written by an earlier version, reads as revision 0 of an
-    unnamed run, with the status derived from the continuation job id.
     """
 
     run_id: str | None = None
@@ -199,26 +196,17 @@ class WorkflowState:
         if not path.exists():
             return None
         yaml_state = YAML(typ="safe", pure=True).load(path)
-        front = [[StateEntry.from_yaml(entry) for entry in generation] for generation in yaml_state["front"]]
-        sirocco_jobid = yaml_state["sirocco_jobid"]
-        if (status_name := yaml_state.get("status")) is not None:
-            status = WorkflowStatus[status_name]
-        # No header, written by an earlier version
-        elif sirocco_jobid != NO_ID:
-            status = WorkflowStatus.RUNNING
-        else:
-            status = WorkflowStatus.STOPPED if any(front) else WorkflowStatus.COMPLETED
         return cls(
-            run_id=yaml_state.get("run_id"),
-            revision=yaml_state.get("revision", 0),
-            status=status,
-            reason=yaml_state.get("reason"),
-            scheduler=yaml_state.get("scheduler"),
-            committed_by=yaml_state.get("committed_by"),
-            sirocco_jobid=sirocco_jobid,
+            run_id=yaml_state["run_id"],
+            revision=yaml_state["revision"],
+            status=WorkflowStatus[yaml_state["status"]],
+            reason=yaml_state["reason"],
+            scheduler=yaml_state["scheduler"],
+            committed_by=yaml_state["committed_by"],
+            sirocco_jobid=yaml_state["sirocco_jobid"],
             completed_tasks=[StateEntry.from_yaml(entry) for entry in yaml_state["completed_tasks"]],
             cool_down_tasks=[StateEntry.from_yaml(entry) for entry in yaml_state["cool_down_tasks"]],
-            front=front,
+            front=[[StateEntry.from_yaml(entry) for entry in generation] for generation in yaml_state["front"]],
         )
 
     def write(self, path: Path) -> None:

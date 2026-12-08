@@ -200,29 +200,6 @@ def test_commits(tmp_path):
     assert sorted(path.name for path in tmp_path.iterdir()) == [CONTROL_DIR_NAME, STATE_FILE_NAME]  # no tmp file
 
 
-@pytest.mark.parametrize(
-    ("sirocco_jobid", "front", "status"),
-    [
-        ("99", [[{"task": {"coordinates": {}, "jobid": "12"}}]], WorkflowStatus.RUNNING),
-        ("_NO_ID_", [[{"task": {"coordinates": {}, "jobid": "12"}}]], WorkflowStatus.STOPPED),
-        ("_NO_ID_", [[]], WorkflowStatus.COMPLETED),
-    ],
-)
-def test_state_without_header(sirocco_jobid, front, status, tmp_path):
-    """State files of earlier versions read as revision 0 of an unnamed run"""
-    state_file = tmp_path / STATE_FILE_NAME
-    state_file.write_text(
-        json.dumps({"sirocco_jobid": sirocco_jobid, "completed_tasks": [], "cool_down_tasks": [], "front": front})
-    )
-    state = WorkflowState.read(state_file)
-    assert state is not None
-    assert (state.run_id, state.revision, state.status) == (None, 0, status)
-    with Transaction.begin(tmp_path, "stop", wait=0) as transaction:
-        committed = transaction.commit(replace(state, status=WorkflowStatus.STOPPED))
-    assert committed.revision == 1
-    assert committed.run_id is not None
-
-
 def test_state_entry_label():
     entry = StateEntry(name="icon", coordinates={"date": "2026-01-01T00:00:00", "member": 2}, jobid="12")
     assert entry.label == "icon__date_2026-01-01T00-00-00__member_2"

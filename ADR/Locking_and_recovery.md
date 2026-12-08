@@ -126,13 +126,13 @@ The state file gets a header:
 
 The state file is enough to stop and recover a workflow. `stop`, the checks of `start --cleanup`, rollback and recovery work on the header, task labels and job ids, without building the workflow graph. They therefore work even when the config is broken, or no longer matches the state (tasks renamed, dates changed). Only the commands that move the front forward (`start`, `continue`, `restart`) parse the config and resolve the state in the graph.
 
-A missing state file is revision 0 of no run. A state file without header, written by an earlier version, reads as revision 0 of an unnamed run, with the status derived from the continuation job id as earlier versions do, and the scheduler of the current config. Earlier versions know neither the lock nor the [fencing](#fencing-the-continuation-chain): the Sirocco that runs a workflow, including the `venv` of its SIROCCO task, is only upgraded while the workflow is stopped.
+A missing state file is revision 0 of no run. State files without header are not read: only unreleased versions wrote them, and a workflow started by one of them is started again with `--cleanup`.
 
 The persisted status only tells where the workflow stands. What a command did is its [outcome](#command-outcomes), which is not persisted.
 
 Alternatives considered:
 
-- **Also taking the lock file of earlier versions** during the upgrade: earlier `continue` and `stop` would respect it, but earlier `start` and `restart` wouldn't, and only for a one-time transition.
+- **Reading state files without header**, with the status derived from the continuation job id and the scheduler from the config: no released version wrote them.
 
 ### Command outcomes
 

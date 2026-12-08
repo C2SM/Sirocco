@@ -477,23 +477,16 @@ def scheduler_class(name: str | None) -> type[Scheduler]:
     return scheduler_cls
 
 
-def state_scheduler(state: WorkflowState, config_rootdir: Path) -> Scheduler:
-    """Scheduler holding the jobs of `state`, from the config for a state file without header"""
-    name = state.scheduler if state.scheduler is not None else ConfigWorkflow.from_config_path(config_rootdir).scheduler
-    return scheduler_class(name)()
-
-
 def stop(transaction: Transaction, mode: STOP_MODE_T, logger: logging.Logger) -> WorkflowState:
     """Stop the workflow: cancel its continuation job and its front tasks
 
     In cool-down mode, rank 0 tasks that run or completed are kept. Works on the state file alone.
     """
-    config_rootdir = transaction.run_root.parent
     if (state := transaction.state) is None:
         raise CommandOutcome(Outcome.REFUSED, "Workflow did not start, cannot stop")
     if state.sirocco_jobid == NO_ID:
         raise CommandOutcome(Outcome.NO_OP, "Workflow not running, no need to stop")
-    scheduler = state_scheduler(state, config_rootdir)
+    scheduler = scheduler_class(state.scheduler)()
     scheduler.cancel(state.sirocco_jobid)
     cool_down_tasks = list(state.cool_down_tasks)
     for rank, generation in enumerate(state.front):
@@ -523,7 +516,7 @@ def clean_up(transaction: Transaction) -> None:
     if (state := transaction.state) is not None:
         if state.status == WorkflowStatus.RUNNING:
             raise CommandOutcome(Outcome.REFUSED, "Workflow running, stop it before cleaning it up")
-        scheduler = state_scheduler(state, config_rootdir)
+        scheduler = scheduler_class(state.scheduler)()
         for entry in state.cool_down_tasks:
             try:
                 status = scheduler.get_status(entry.jobid)
