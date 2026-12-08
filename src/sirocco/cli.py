@@ -307,7 +307,7 @@ def start(
     out = console  # Until the log is set up, which the cleanup deletes
     try:
         with Transaction.begin(
-            config_rootdir / StandaloneEngine.RUN_ROOT_NAME,
+            config_rootdir,
             "start --cleanup" if cleanup else "start",
             wait=wait,
             logger=get_logger("std", config_rootdir),
@@ -346,7 +346,7 @@ def restart(
     logger = get_logger("tee", config_rootdir)
     try:
         with Transaction.begin(
-            config_rootdir / StandaloneEngine.RUN_ROOT_NAME,
+            config_rootdir,
             "restart",
             wait=wait,
             logger=logger,
@@ -389,7 +389,7 @@ def stop(
     logger = get_logger("tee", config_rootdir)
     try:
         with Transaction.begin(
-            config_rootdir / StandaloneEngine.RUN_ROOT_NAME,
+            config_rootdir,
             "stop --cool-down" if cool_down else "stop",
             wait=wait,
             logger=logger,
@@ -417,7 +417,7 @@ def continue_wf(
     logger = get_logger("std", config_rootdir)
     try:
         with Transaction.begin(
-            config_rootdir / StandaloneEngine.RUN_ROOT_NAME,
+            config_rootdir,
             "continue",
             wait=wait,
             logger=logger,

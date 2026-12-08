@@ -31,7 +31,7 @@ import sys
 from colorsys import hls_to_rgb
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, assert_never
+from typing import TYPE_CHECKING, Any, Literal, Self, assert_never
 
 from termcolor import colored
 
@@ -41,6 +41,7 @@ from sirocco.engines.standalone.scheduler import DEPENDENCY_TYPE_T, STDOUTERR_MO
 from sirocco.engines.standalone.state import (
     COMPLETED,
     NO_ID,
+    RUN_ROOT_NAME,
     STATE_FILE_NAME,
     Front,
     JobIdTable,
@@ -130,8 +131,6 @@ def task_line(label: str, jobid: str, action: str, status: POINT_STATUS_T, rank:
 
 @dataclass(kw_only=True)
 class StandaloneEngine:
-    RUN_ROOT_NAME: ClassVar[str] = "run"
-
     workflow: Workflow = field(repr=False)
     scheduler: Scheduler
     sirocco_continue_task: SiroccoContinueTask = field(repr=False)
@@ -263,7 +262,7 @@ class StandaloneEngine:
     @property
     def run_root(self) -> Path:
         """Root of all task run directories"""
-        return self.config_rootdir / self.RUN_ROOT_NAME
+        return self.config_rootdir / RUN_ROOT_NAME
 
     @property
     def state_file(self) -> Path:
@@ -516,7 +515,7 @@ def clean_up(transaction: Transaction) -> None:
 
     Refused while jobs of the workflow may run. Works on the state file alone.
     """
-    config_rootdir = transaction.run_root.parent
+    config_rootdir = transaction.config_rootdir
     if (state := transaction.state) is not None:
         if state.status == WorkflowStatus.RUNNING:
             raise CommandOutcome(Outcome.REFUSED, "Workflow running, stop it before cleaning it up")

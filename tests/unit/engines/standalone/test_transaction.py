@@ -14,7 +14,7 @@ import pytest
 
 from sirocco.engines.standalone import CommandOutcome, Outcome, Transaction, WorkflowState, WorkflowStatus
 from sirocco.engines.standalone.scheduler import JOBID_ENV_VAR, SCHEDULER_ENV_VAR, Scheduler, UnknownJobError
-from sirocco.engines.standalone.state import STATE_FILE_NAME, TaskRecord, TaskStatus
+from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME, TaskRecord, TaskStatus
 from sirocco.engines.standalone.transaction import (
     CONTROL_DIR_NAME,
     LOCK_FILE_NAME,
@@ -60,14 +60,14 @@ def status_scheduler(monkeypatch: pytest.MonkeyPatch) -> type[StatusScheduler]:
     return StatusScheduler
 
 
-def lock_path(run_root: Path) -> Path:
-    return run_root / CONTROL_DIR_NAME / LOCK_FILE_NAME
+def lock_path(config_rootdir: Path) -> Path:
+    return config_rootdir / RUN_ROOT_NAME / CONTROL_DIR_NAME / LOCK_FILE_NAME
 
 
-def place_lock(run_root: Path, holder: LockHolder) -> None:
+def place_lock(config_rootdir: Path, holder: LockHolder) -> None:
     """Put a lock held by `holder` in place, as if another process held it"""
-    lock_path(run_root).parent.mkdir(parents=True, exist_ok=True)
-    assert Lock(path=lock_path(run_root)).try_acquire(holder)
+    lock_path(config_rootdir).parent.mkdir(parents=True, exist_ok=True)
+    assert Lock(path=lock_path(config_rootdir)).try_acquire(holder)
 
 
 def dead_pid() -> int:
@@ -194,10 +194,11 @@ def test_commits(tmp_path):
     with Transaction.begin(tmp_path, "stop", wait=0) as transaction:
         assert transaction.state == first
         second = transaction.commit(replace(transaction.state, status=WorkflowStatus.STOPPED))
-    assert WorkflowState.read(tmp_path / STATE_FILE_NAME) == second
+    run_root = tmp_path / RUN_ROOT_NAME
+    assert WorkflowState.read(run_root / STATE_FILE_NAME) == second
     assert second.committed_by is not None
     assert (second.run_id, second.revision, second.committed_by["command"]) == (first.run_id, 2, "stop")
-    assert sorted(path.name for path in tmp_path.iterdir()) == [CONTROL_DIR_NAME, STATE_FILE_NAME]  # no tmp file
+    assert sorted(path.name for path in run_root.iterdir()) == [CONTROL_DIR_NAME, STATE_FILE_NAME]  # no tmp file
 
 
 def test_task_record_label():

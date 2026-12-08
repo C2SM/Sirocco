@@ -47,7 +47,7 @@ from sirocco.engines.standalone.scheduler import (
     Scheduler,
     UnknownJobError,
 )
-from sirocco.engines.standalone.state import STATE_FILE_NAME, TaskStatus
+from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME, TaskStatus
 from sirocco.parsing.yaml_data_models import ConfigWorkflow
 
 if TYPE_CHECKING:
@@ -172,7 +172,7 @@ class Simulation:
 
     @property
     def run_root(self) -> Path:
-        return self.config_dir / StandaloneEngine.RUN_ROOT_NAME
+        return self.config_dir / RUN_ROOT_NAME
 
     def run(
         self, name: Literal["start", "continue", "stop", "restart"], mode: STOP_MODE_T = "cool-down"
@@ -180,7 +180,7 @@ class Simulation:
         """Run command `name` in a transaction, `continue` as the continuation job of the state"""
         if name == "continue" and (state := WorkflowState.read(self.run_root / STATE_FILE_NAME)):
             self.monkeypatch.setenv(JOBID_ENV_VAR, state.sirocco_jobid)
-        with Transaction.begin(self.run_root, name, wait=0) as transaction:
+        with Transaction.begin(self.config_dir, name, wait=0) as transaction:
             match name:
                 case "start":
                     return self.engine().start(transaction, logger=LOGGER)
@@ -307,7 +307,7 @@ def test_continue_fencing(tmp_path, test_rootdir, monkeypatch):
     """Only the continuation job named in the committed state continues the workflow"""
     sim = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch)
     started = sim.run("start")
-    with Transaction.begin(sim.run_root, "continue", wait=0) as transaction:
+    with Transaction.begin(sim.config_dir, "continue", wait=0) as transaction:
         with pytest.raises(CommandOutcome, match="only runs in the continuation job") as outcome:
             sim.engine().continue_wf(transaction, logger=LOGGER)
         assert outcome.value.outcome == Outcome.REFUSED
@@ -332,7 +332,7 @@ def test_clean_up_running(tmp_path, test_rootdir, monkeypatch):
     sim.run("start")
     with (
         pytest.raises(CommandOutcome, match="stop it before") as outcome,
-        Transaction.begin(sim.run_root, "start --cleanup", wait=0) as transaction,
+        Transaction.begin(sim.config_dir, "start --cleanup", wait=0) as transaction,
     ):
         clean_up(transaction)
     assert outcome.value.outcome == Outcome.REFUSED
@@ -351,7 +351,7 @@ def test_renamed_task(tmp_path, test_rootdir, monkeypatch):
         sim.run("restart")
     assert outcome.value.outcome == Outcome.REFUSED
     (sim.run_root / "leftover").mkdir()
-    with Transaction.begin(sim.run_root, "start --cleanup", wait=0) as transaction:
+    with Transaction.begin(sim.config_dir, "start --cleanup", wait=0) as transaction:
         clean_up(transaction)
         restarted = sim.engine().start(transaction, logger=LOGGER)
     assert restarted.revision == 1

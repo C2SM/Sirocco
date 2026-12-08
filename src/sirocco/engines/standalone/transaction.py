@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, Self
 
 import sirocco
 from sirocco.engines.standalone.scheduler import Scheduler, UnknownJobError
-from sirocco.engines.standalone.state import STATE_FILE_NAME, TaskStatus, WorkflowState
+from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME, TaskStatus, WorkflowState
 
 if TYPE_CHECKING:
     import logging
@@ -256,9 +256,13 @@ class Transaction:
     Created by `begin`. `state` is the committed state, read under the lock (`None` before `start`).
     """
 
-    run_root: Path
+    config_rootdir: Path
     holder: LockHolder
     state: WorkflowState | None
+
+    @property
+    def run_root(self) -> Path:
+        return self.config_rootdir / RUN_ROOT_NAME
 
     @property
     def state_file(self) -> Path:
@@ -268,18 +272,19 @@ class Transaction:
     @contextmanager
     def begin(
         cls,
-        run_root: Path,
+        config_rootdir: Path,
         command: str,
         *,
         wait: float,
         logger: logging.Logger | None = None,
         transaction: str | None = None,
     ) -> Generator[Self]:
-        """Run `command` as a transaction on the workflow whose run directory is `run_root`
+        """Run `command` as a transaction on the workflow whose config directory is `config_rootdir`
 
         Waits up to `wait` seconds while an alive or unknown holder has the lock, then ends as
         `busy`. Ends as `needs recovery` at once if the holder is dead.
         """
+        run_root = config_rootdir / RUN_ROOT_NAME
         lock = Lock(path=run_root / CONTROL_DIR_NAME / LOCK_FILE_NAME)
         lock.path.parent.mkdir(parents=True, exist_ok=True)
         candidate_holder = LockHolder.from_current_process(command, transaction)
@@ -305,7 +310,8 @@ class Transaction:
             pause = min(2 * pause, MAX_WAIT_STEP)
         try:
             # Read only now, under the lock: another transaction may have committed while waiting
-            yield cls(run_root=run_root, holder=candidate_holder, state=WorkflowState.read(run_root / STATE_FILE_NAME))
+            state = WorkflowState.read(run_root / STATE_FILE_NAME)
+            yield cls(config_rootdir=config_rootdir, holder=candidate_holder, state=state)
         finally:
             lock.release()
 

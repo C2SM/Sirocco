@@ -36,7 +36,8 @@ if TYPE_CHECKING:
 
     from sirocco.core.graph_items import Task
 
-STATE_FILE_NAME = "state.yaml"
+RUN_ROOT_NAME = "run"  # Root of all task run directories, in the config directory
+STATE_FILE_NAME = "state.yaml"  # In the run root
 NO_ID = "_NO_ID_"
 COMPLETED = -1
 """Rank of the tasks the front already left behind"""
