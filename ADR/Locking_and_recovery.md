@@ -128,11 +128,9 @@ The state file is enough to stop and recover a workflow. `stop`, the checks of `
 
 A missing state file is revision 0 of no run. State files without header are not read: only unreleased versions wrote them, and a workflow started by one of them is started again with `--cleanup`.
 
+Sirocco is only upgraded while the workflow is stopped. This holds for both installations acting on it: the user's, which runs the interactive commands, and the `venv` of the SIROCCO task, which runs the continuation job. Two versions acting on the same workflow may disagree on the state file, the lock or the [fencing](#fencing-the-continuation-chain). The lock records the version of its holder, but no command checks it.
+
 The persisted status only tells where the workflow stands. What a command did is its [outcome](#command-outcomes), which is not persisted.
-
-Alternatives considered:
-
-- **Reading state files without header**, with the status derived from the continuation job id and the scheduler from the config: no released version wrote them.
 
 ### Command outcomes
 
@@ -247,7 +245,7 @@ Left to remote control: request result files, the `--request-id` option, conditi
 - Commands wait for each other instead of answering "retry".
 - Deciding whether a lock holder is alive involves no clock. Only the grace period of unresolved intents uses time, at a scale of minutes.
 - The state file gets a header, and `run/.sirocco/` holds the lock, the journal and the claim files.
-- The Sirocco that runs a workflow, including the `venv` of its SIROCCO task, is only upgraded while the workflow is stopped.
+- Sirocco, both the user's installation and the `venv` of the SIROCCO task, is only upgraded while the workflow is stopped.
 - Each submission costs two flushed journal writes. The lock is also held while the config is parsed.
 - The scheduler interface grows (see above), and `cancel()` must be idempotent.
 
