@@ -213,18 +213,18 @@ completed_tasks:
 
 === sirocco restart
 cancel waiter__date_2026-07-01T00-00-00 (1004)
-submit waiter__date_2026-07-01T00-00-00 (1013) after [] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2026-01-01T00-00-00 (1005)
-submit biannual_postprocessing__date_2026-01-01T00-00-00 (1014) after [] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2026-07-01T00-00-00 (1006)
-submit biannual_postprocessing__date_2026-07-01T00-00-00 (1015) after [] [ALL_COMPLETED]
 cancel waiter__date_2027-01-01T00-00-00 (1007)
-submit waiter__date_2027-01-01T00-00-00 (1016) after [] [ALL_COMPLETED]
 cancel waiter__date_2027-07-01T00-00-00 (1008)
-submit waiter__date_2027-07-01T00-00-00 (1017) after [] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2027-01-01T00-00-00 (1009)
-submit biannual_postprocessing__date_2027-01-01T00-00-00 (1018) after [] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2027-07-01T00-00-00 (1010)
+submit waiter__date_2026-07-01T00-00-00 (1013) after [] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-01-01T00-00-00 (1014) after [] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-07-01T00-00-00 (1015) after [] [ALL_COMPLETED]
+submit waiter__date_2027-01-01T00-00-00 (1016) after [] [ALL_COMPLETED]
+submit waiter__date_2027-07-01T00-00-00 (1017) after [] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2027-01-01T00-00-00 (1018) after [] [ALL_COMPLETED]
 submit biannual_postprocessing__date_2027-07-01T00-00-00 (1019) after [] [ALL_COMPLETED]
 submit Sirocco_continue (1020) after ['1003', '1013', '1014', '1015', '1016', '1017', '1018', '1019'] [ANY]
 exit 0

@@ -288,24 +288,24 @@ completed_tasks:
 
 === sirocco restart
 cancel icon__date_2026-01-01T00-00-00 (1001)
-submit icon__date_2026-01-01T00-00-00 (1012) after [] [ALL_COMPLETED]
 cancel icon__date_2027-01-01T00-00-00 (1002)
-submit icon__date_2027-01-01T00-00-00 (1013) after [] [ALL_COMPLETED]
 cancel waiter__date_2026-01-01T00-00-00 (1003)
-submit waiter__date_2026-01-01T00-00-00 (1014) after ['1012'] [ALL_COMPLETED]
 cancel waiter__date_2026-07-01T00-00-00 (1004)
-submit waiter__date_2026-07-01T00-00-00 (1015) after ['1012'] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2026-01-01T00-00-00 (1005)
-submit biannual_postprocessing__date_2026-01-01T00-00-00 (1016) after ['1012'] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2026-07-01T00-00-00 (1006)
-submit biannual_postprocessing__date_2026-07-01T00-00-00 (1017) after ['1012'] [ALL_COMPLETED]
 cancel waiter__date_2027-01-01T00-00-00 (1007)
-submit waiter__date_2027-01-01T00-00-00 (1018) after ['1013'] [ALL_COMPLETED]
 cancel waiter__date_2027-07-01T00-00-00 (1008)
-submit waiter__date_2027-07-01T00-00-00 (1019) after ['1013'] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2027-01-01T00-00-00 (1009)
-submit biannual_postprocessing__date_2027-01-01T00-00-00 (1020) after ['1013'] [ALL_COMPLETED]
 cancel biannual_postprocessing__date_2027-07-01T00-00-00 (1010)
+submit icon__date_2026-01-01T00-00-00 (1012) after [] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00 (1013) after [] [ALL_COMPLETED]
+submit waiter__date_2026-01-01T00-00-00 (1014) after ['1012'] [ALL_COMPLETED]
+submit waiter__date_2026-07-01T00-00-00 (1015) after ['1012'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-01-01T00-00-00 (1016) after ['1012'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-07-01T00-00-00 (1017) after ['1012'] [ALL_COMPLETED]
+submit waiter__date_2027-01-01T00-00-00 (1018) after ['1013'] [ALL_COMPLETED]
+submit waiter__date_2027-07-01T00-00-00 (1019) after ['1013'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2027-01-01T00-00-00 (1020) after ['1013'] [ALL_COMPLETED]
 submit biannual_postprocessing__date_2027-07-01T00-00-00 (1021) after ['1013'] [ALL_COMPLETED]
 submit Sirocco_continue (1022) after ['1012', '1013'] [ANY]
 exit 0

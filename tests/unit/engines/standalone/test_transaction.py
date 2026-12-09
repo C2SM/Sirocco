@@ -13,8 +13,8 @@ from typing import TYPE_CHECKING, ClassVar
 import pytest
 
 from sirocco.engines.standalone import CommandOutcome, Outcome, Transaction, WorkflowState, WorkflowStatus
-from sirocco.engines.standalone.scheduler import JOBID_ENV_VAR, SCHEDULER_ENV_VAR, Scheduler, UnknownJobError
-from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME, TaskRecord, TaskStatus
+from sirocco.engines.standalone.scheduler import JOBID_ENV_VAR, SCHEDULER_ENV_VAR, JobStatus, Scheduler
+from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME, TaskRecord
 from sirocco.engines.standalone.transaction import (
     CONTROL_DIR_NAME,
     LOCK_FILE_NAME,
@@ -36,12 +36,10 @@ class StatusScheduler(Scheduler):
     """Scheduler only answering job status queries, from `statuses`"""
 
     jobid_variable = "STATUS_JOB_ID"
-    statuses: ClassVar[dict[str, TaskStatus]] = {}
+    statuses: ClassVar[dict[str, JobStatus]] = {}
 
-    def get_status(self, jobid: str) -> TaskStatus:
-        if jobid not in self.statuses:
-            raise UnknownJobError(jobid)
-        return self.statuses[jobid]
+    def job_status(self, jobid: str) -> JobStatus:
+        return self.statuses.get(jobid, JobStatus.UNKNOWN)
 
     def header_lines(self, task_handler: PluginHandler, stdouterr_mode="overwrite") -> list[str]:
         raise NotImplementedError
@@ -49,7 +47,7 @@ class StatusScheduler(Scheduler):
     def submit_to_scheduler(self, task_handler, parent_ids, env, dependency_type="ALL_COMPLETED") -> str:
         raise NotImplementedError
 
-    def cancel(self, jobid: str) -> None:
+    def cancel(self, jobids: list[str]) -> None:
         raise NotImplementedError
 
 
@@ -152,12 +150,12 @@ def test_lock_race(tmp_path):
 @pytest.mark.parametrize(
     ("job", "status", "liveness"),
     [
-        (HolderJob(scheduler="status", jobid="12"), TaskStatus.RUNNING, Liveness.ALIVE),
-        (HolderJob(scheduler="status", jobid="12"), TaskStatus.WAITING, Liveness.ALIVE),
-        (HolderJob(scheduler="status", jobid="12"), TaskStatus.COMPLETED, Liveness.DEAD),
-        (HolderJob(scheduler="status", jobid="12"), TaskStatus.FAILED, Liveness.DEAD),
+        (HolderJob(scheduler="status", jobid="12"), JobStatus.RUNNING, Liveness.ALIVE),
+        (HolderJob(scheduler="status", jobid="12"), JobStatus.WAITING, Liveness.ALIVE),
+        (HolderJob(scheduler="status", jobid="12"), JobStatus.COMPLETED, Liveness.DEAD),
+        (HolderJob(scheduler="status", jobid="12"), JobStatus.FAILED, Liveness.DEAD),
         (HolderJob(scheduler="status", jobid="12"), None, Liveness.DEAD),  # unknown to the scheduler
-        (HolderJob(scheduler="unregistered", jobid="12"), TaskStatus.COMPLETED, Liveness.UNKNOWN),
+        (HolderJob(scheduler="unregistered", jobid="12"), JobStatus.COMPLETED, Liveness.UNKNOWN),
         (None, None, Liveness.UNKNOWN),  # interactive command on another host
     ],
 )

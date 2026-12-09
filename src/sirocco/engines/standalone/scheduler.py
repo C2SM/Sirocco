@@ -9,16 +9,27 @@ commands) export `SIROCCO_JOBID` and `SIROCCO_SCHEDULER`. Only processes started
 these scripts count as running in a job (`Scheduler.current_jobid()`): a command typed
 in an interactive allocation inherits the allocation's job id, but other commands may
 share it and the allocation may end before the command.
+
+Rollback and recovery repeat scheduler calls and must tell their failures apart:
+
+- `cancel()` doesn't fail on a job that is finished or that the scheduler doesn't know
+  anymore, so that cancellations can be repeated,
+- `job_status()` reports a job the scheduler doesn't know anymore as `UNKNOWN`, and raises
+  `SchedulerCommandError` when the query itself fails,
+- `submit_to_scheduler()` raises `SubmissionRejectedError` only when the scheduler reports
+  that it created no job. Any other failure, e.g. a timeout, may have created one.
+
+Scheduler commands run in their own session, so that the signals of the terminal
+(`Ctrl-C`, lost terminal) don't reach them, and with a timeout.
 """
 
 from __future__ import annotations
 
+import enum
 import os
 import subprocess
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, assert_never
-
-from sirocco.engines.standalone.state import TaskStatus
 
 if TYPE_CHECKING:
     from sirocco.engines.standalone.plugin_handlers import PluginHandler
@@ -31,13 +42,33 @@ type DEPENDENCY_TYPE_T = Literal["ALL_COMPLETED", "ANY", "NONE"]
 
 JOBID_ENV_VAR = "SIROCCO_JOBID"
 SCHEDULER_ENV_VAR = "SIROCCO_SCHEDULER"
+COMMAND_TIMEOUT = 60.0  # Seconds a scheduler command may take
+# Messages of sbatch failures that may have created a job
+SLURM_COMMUNICATION_ERRORS = (
+    "Socket timed out",
+    "Unable to contact slurm controller",
+    "Zero Bytes were transmitted or received",
+    "Communication send failure",
+    "Communication receive failure",
+)
 
 
-class SchedulerCommandError(RuntimeError): ...
+class SchedulerCommandError(RuntimeError):
+    """A scheduler command failed, or timed out"""
 
 
-class UnknownJobError(SchedulerCommandError):
-    """The scheduler doesn't know the job (anymore)"""
+class SubmissionRejectedError(SchedulerCommandError):
+    """The scheduler rejected a submission and created no job, e.g. for an invalid account"""
+
+
+class JobStatus(enum.Enum):
+    """Status of a job as reported by the scheduler"""
+
+    WAITING = 0
+    RUNNING = 1
+    COMPLETED = 2
+    FAILED = 3
+    UNKNOWN = 4  # The scheduler doesn't know the job (anymore): finished, whether it completed or not
 
 
 class Scheduler(ABC):
@@ -137,19 +168,34 @@ class Scheduler(ABC):
         pass
 
     @abstractmethod
-    def get_status(self, jobid: str) -> TaskStatus:
-        """Status of job `jobid`, raises `UnknownJobError` if the scheduler doesn't know it"""
+    def job_status(self, jobid: str) -> JobStatus:
+        """Status of job `jobid`, `UNKNOWN` if the scheduler doesn't know it (anymore)
+
+        Raises `SchedulerCommandError` if the query fails.
+        """
 
     @abstractmethod
-    def cancel(self, jobid: str) -> None:
-        pass
+    def cancel(self, jobids: list[str]) -> None:
+        """Cancel jobs `jobids`, without failing on those that are finished or unknown to the scheduler"""
 
     @staticmethod
     def run_command(cmd: list[str], **subprocess_kw) -> subprocess.CompletedProcess:
+        """Run scheduler command `cmd` in its own session, raising `SchedulerCommandError` if it fails or times out"""
         try:
-            return subprocess.run(cmd, capture_output=True, check=True, text=True, **subprocess_kw)
+            return subprocess.run(
+                cmd,
+                capture_output=True,
+                check=True,
+                text=True,
+                start_new_session=True,
+                timeout=COMMAND_TIMEOUT,
+                **subprocess_kw,
+            )
         except subprocess.CalledProcessError as e:
             msg = f"Command {cmd} failed with the following error:\n{e.stderr}"
+            raise SchedulerCommandError(msg) from e
+        except subprocess.TimeoutExpired as e:
+            msg = f"Command {cmd} timed out after {COMMAND_TIMEOUT} s"
             raise SchedulerCommandError(msg) from e
 
 
@@ -215,13 +261,35 @@ class Slurm(Scheduler):
         if not env:
             msg = f"{task.label}: submission environment is empty"
             raise ValueError(msg)
-        result = self.run_command(submit_cmd, cwd=task_handler.get_rundir(), env=env)
+        try:
+            result = self.run_command(submit_cmd, cwd=task_handler.get_rundir(), env=env)
+        except SchedulerCommandError as error:
+            # sbatch exits with an error without creating a job, except on a communication failure: the
+            # controller may have received the submission and lost the reply.
+            # Only a rejection settles the submission, as nothing is left to cancel. Any other failure,
+            # timeouts and signals included, may have left a job with unknown id, which rollback and
+            # recovery must find before they can consider the submission settled.
+            if (
+                isinstance(failure := error.__cause__, subprocess.CalledProcessError)
+                and failure.returncode > 0
+                and not any(message in failure.stderr for message in SLURM_COMMUNICATION_ERRORS)
+            ):
+                raise SubmissionRejectedError(str(error)) from error
+            raise
         return result.stdout.strip()
 
-    def cancel(self, jobid: str) -> None:
-        self.run_command(["scancel", jobid])
+    def cancel(self, jobids: list[str]) -> None:
+        if not jobids:
+            return
+        try:
+            self.run_command(["scancel", *jobids])
+        except SchedulerCommandError:
+            # scancel fails on jobs that are finished or unknown to slurm: the cancellation only
+            # failed if a job is left waiting or running
+            if any(self.job_status(jobid) in (JobStatus.WAITING, JobStatus.RUNNING) for jobid in jobids):
+                raise
 
-    def get_status(self, jobid: str) -> TaskStatus:
+    def job_status(self, jobid: str) -> JobStatus:
         """Infer task status using sacct"""
         result = self.run_command(
             [
@@ -237,19 +305,18 @@ class Slurm(Scheduler):
         )
         status_str = result.stdout.strip()
         if not status_str:
-            msg = f"job {jobid} unknown to slurm"
-            raise UnknownJobError(msg)
+            return JobStatus.UNKNOWN
         # NOTE: For a complete list of SLURM state codes, see
         #       https://slurm.schedmd.com/job_state_codes.html
         match status_str:
             case s if s.startswith("RUNNING"):
-                status = TaskStatus.RUNNING
+                status = JobStatus.RUNNING
             case s if s.startswith(("PENDING", "SUSPENDED", "PREEMPTED")):
-                status = TaskStatus.WAITING
+                status = JobStatus.WAITING
             case s if s.startswith("COMPLETED"):
-                status = TaskStatus.COMPLETED
+                status = JobStatus.COMPLETED
             case s if s.startswith(("FAILED", "NODE_FAIL", "OUT_OF_MEMORY", "TIMEOUT", "CANCELLED")):
-                status = TaskStatus.FAILED
+                status = JobStatus.FAILED
             case _:
                 msg = f"unexpected status reported for job {jobid}: {status_str}"
                 raise ValueError(msg)

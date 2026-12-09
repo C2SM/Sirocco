@@ -40,10 +40,11 @@ from sirocco.engines.standalone.scheduler import (
     DEPENDENCY_TYPE_T,
     JOBID_ENV_VAR,
     STDOUTERR_MODE_T,
+    JobStatus,
     Scheduler,
-    UnknownJobError,
+    SubmissionRejectedError,
 )
-from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME, TaskStatus
+from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME
 from sirocco.parsing.yaml_data_models import ConfigWorkflow
 
 if TYPE_CHECKING:
@@ -70,7 +71,7 @@ class FakeCluster:
     """Job states and recorded events, shared by all scheduler instances of a test"""
 
     rootdir: Path
-    status: dict[str, TaskStatus] = field(default_factory=dict)
+    status: dict[str, JobStatus] = field(default_factory=dict)
     labels: dict[str, str] = field(default_factory=dict)  # task label of each job id
     trace: list[str] = field(default_factory=list)
     scripts: dict[str, str] = field(default_factory=dict)
@@ -100,12 +101,12 @@ class FakeScheduler(Scheduler):
     ) -> str:
         task = task_handler.task
         # Worst case of Slurm forgetting finished jobs after `MinJobAge`: forgotten at once
-        if completed := [jobid for jobid in parent_ids if self.fake_cluster.status[jobid] == TaskStatus.COMPLETED]:
+        if completed := [jobid for jobid in parent_ids if self.fake_cluster.status[jobid] == JobStatus.COMPLETED]:
             msg = f"{task.label}: dependency on completed jobs {completed}: Job dependency problem"
-            raise RuntimeError(msg)
+            raise SubmissionRejectedError(msg)
         jobid = str(self.fake_cluster.next_jobid)
         self.fake_cluster.next_jobid += 1
-        self.fake_cluster.status[jobid] = TaskStatus.WAITING
+        self.fake_cluster.status[jobid] = JobStatus.WAITING
         self.fake_cluster.labels[jobid] = task.label
         self.fake_cluster.record(f"submit {task.label} ({jobid}) after {parent_ids} [{dependency_type}]")
         script = task_handler.get_runscript_path().read_text()
@@ -114,14 +115,14 @@ class FakeScheduler(Scheduler):
             self.fake_cluster.record(f"--- run script {task.label}\n{script}\n---")
         return jobid
 
-    def get_status(self, jobid: str) -> TaskStatus:
-        if jobid not in self.fake_cluster.status:
-            raise UnknownJobError(jobid)
-        return self.fake_cluster.status[jobid]
+    def job_status(self, jobid: str) -> JobStatus:
+        return self.fake_cluster.status.get(jobid, JobStatus.UNKNOWN)
 
-    def cancel(self, jobid: str) -> None:
-        self.fake_cluster.record(f"cancel {self.fake_cluster.labels[jobid]} ({jobid})")
-        self.fake_cluster.status[jobid] = TaskStatus.FAILED
+    def cancel(self, jobids: list[str]) -> None:
+        for jobid in jobids:
+            self.fake_cluster.record(f"cancel {self.fake_cluster.labels[jobid]} ({jobid})")
+            if self.job_status(jobid) in (JobStatus.WAITING, JobStatus.RUNNING):
+                self.fake_cluster.status[jobid] = JobStatus.FAILED
 
 
 def compact_state(state_file: Path) -> str:
@@ -188,7 +189,7 @@ class Simulation:
         engine.load_state(state)
         return engine
 
-    def set_status(self, engine: StandaloneEngine, task: Task, status: TaskStatus) -> None:
+    def set_status(self, engine: StandaloneEngine, task: Task, status: JobStatus) -> None:
         """Simulate the cluster changing the status of a submitted task"""
         self.cluster.record(f"# {task.label} -> {status.name}")
         self.cluster.status[engine.jobids[task]] = status
@@ -206,28 +207,28 @@ def run_scenario(
             # One task completes and the next one fails before the same continuation (#316). A third
             # one still runs: the failure stops the workflow in cool-down mode and restart picks it up.
             completed, failed, running = engine.front[0][:3]
-            sim.set_status(engine, completed, TaskStatus.COMPLETED)
-            sim.set_status(engine, failed, TaskStatus.FAILED)
-            sim.set_status(engine, running, TaskStatus.RUNNING)
+            sim.set_status(engine, completed, JobStatus.COMPLETED)
+            sim.set_status(engine, failed, JobStatus.FAILED)
+            sim.set_status(engine, running, JobStatus.RUNNING)
             sim.continue_wf()
             sim.command("restart")
             return
         for task in engine.front[0]:
-            sim.set_status(engine, task, TaskStatus.COMPLETED)
+            sim.set_status(engine, task, JobStatus.COMPLETED)
         sim.continue_wf()
         if scenario != "fail" and step == STOP_STEP:
             # Stop while one task is running, then restart. In `cool_down_fail` and `cool_down_complete`,
             # the task left running by the cool-down stop fails or completes before the restart.
             engine = sim.loaded_engine()
-            sim.set_status(engine, engine.front[0][0], TaskStatus.RUNNING)
+            sim.set_status(engine, engine.front[0][0], JobStatus.RUNNING)
             if scenario == "stop_cancel":
                 sim.command("stop")
             else:
                 sim.command("stop", "--cool-down")
             if scenario == "cool_down_fail":
-                sim.set_status(engine, engine.front[0][0], TaskStatus.FAILED)
+                sim.set_status(engine, engine.front[0][0], JobStatus.FAILED)
             elif scenario == "cool_down_complete":
-                sim.set_status(engine, engine.front[0][0], TaskStatus.COMPLETED)
+                sim.set_status(engine, engine.front[0][0], JobStatus.COMPLETED)
             sim.command("restart")
     pytest.fail(f"workflow not completed after {MAX_STEPS} steps")
 
@@ -318,7 +319,7 @@ def test_command_outcomes(tmp_path, test_rootdir, monkeypatch, pytestconfig, cap
     # Several tasks failing before the same continuation job: all reported, none kept
     engine = sim.loaded_engine()
     for task in engine.front[0]:
-        sim.set_status(engine, task, TaskStatus.FAILED)
+        sim.set_status(engine, task, JobStatus.FAILED)
     with caplog.at_level(logging.INFO):
         sim.continue_wf()
     assert f"because {', '.join(task.label for task in engine.front[0])} failed" in caplog.text
