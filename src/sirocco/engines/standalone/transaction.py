@@ -14,8 +14,9 @@ Read-only commands never take the lock: the state file is always complete.
 
 The lock is the file `run/.sirocco/lock`. It is created with its content in one step, by hard
 linking a fully written temporary file, so it is never seen empty or half written. It holds a
-`LockHolder`, from which other processes tell, without clocks, whether its holder is still
-alive. Nothing takes over a lock automatically: a lock left by a dead holder is reported.
+`LockHolder`, from which other processes tell whether its holder is still alive, by checking
+its process or job rather than how long ago the lock was taken or last refreshed by its
+holder. Nothing takes over a lock automatically: a lock left by a dead holder is reported.
 """
 
 from __future__ import annotations
