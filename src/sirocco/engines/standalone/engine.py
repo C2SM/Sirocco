@@ -513,7 +513,8 @@ def stop(transaction: Transaction, mode: STOP_MODE_T, logger: logging.Logger) ->
 def clean_up(transaction: Transaction) -> None:
     """Delete the state and everything else the workflow generated, for `start --cleanup`
 
-    Refused while jobs of the workflow may run. Works on the state file alone.
+    Refused while jobs of the workflow may run. Works on the state file alone. Checks nothing
+    when the transaction didn't read the state (`start --cleanup --force`).
     """
     config_rootdir = transaction.config_rootdir
     if (state := transaction.state) is not None:

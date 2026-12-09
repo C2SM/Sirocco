@@ -301,16 +301,35 @@ def start(
             help="clean up before starting",
         ),
     ] = False,
+    force: Annotated[
+        bool,
+        typer.Option(
+            "--force",
+            help=(
+                "with --cleanup, clean up without reading the state or checking for running jobs."
+                " Only use it after making sure no job of the workflow still runs."
+            ),
+        ),
+    ] = False,
     wait: WAIT_OPTION_T = DEFAULT_WAIT,
 ):
+    if force and not cleanup:
+        msg = "only works with --cleanup"
+        raise typer.BadParameter(msg, param_hint="--force")
     config_rootdir = config_dir.resolve()
     out = console  # Until the log is set up, which the cleanup deletes
+    command = "start"
+    if cleanup:
+        command += " --cleanup"
+    if force:
+        command += " --force"
     try:
         with Transaction.begin(
             config_rootdir,
-            "start --cleanup" if cleanup else "start",
+            command,
             wait=wait,
             logger=get_logger("std", config_rootdir),
+            read_state=not force,
         ) as transaction:
             if cleanup:
                 clean_up(transaction)

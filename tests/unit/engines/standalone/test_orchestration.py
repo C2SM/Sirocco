@@ -338,6 +338,19 @@ def test_clean_up_running(tmp_path, test_rootdir, monkeypatch):
     assert outcome.value.outcome == Outcome.REFUSED
 
 
+def test_forced_clean_up(tmp_path, test_rootdir, monkeypatch):
+    """A forced cleanup doesn't read the state: it neither checks for running jobs nor fails on an unreadable state"""
+    sim = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch)
+    state = sim.run("start")
+    state_file = sim.run_root / STATE_FILE_NAME
+    state_file.write_text(state_file.read_text().replace("run_id:", "run:"))  # As written by an unreleased version
+    with Transaction.begin(sim.config_dir, "start --cleanup --force", wait=0, read_state=False) as transaction:
+        clean_up(transaction)
+        restarted = sim.engine().start(transaction, logger=LOGGER)
+    assert restarted.revision == 1
+    assert restarted.run_id != state.run_id
+
+
 def test_renamed_task(tmp_path, test_rootdir, monkeypatch):
     """Stop and cleanup work on the state file alone, restart needs the state to match the config"""
     sim = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch)

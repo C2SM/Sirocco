@@ -82,7 +82,7 @@ Commands changing the workflow, including the continuation tasks, hold a lock on
 
 #### `start`
 
-Start the workflow. Use `--cleanup` to force a fresh start from an existing workflow and wipe the `run` directory. The cleanup is refused while the workflow runs, or while tasks kept by a cool-down stop still run.
+Start the workflow. Use `--cleanup` to force a fresh start from an existing workflow and wipe the `run` directory. The cleanup is refused while the workflow runs, or while tasks kept by a cool-down stop still run. Add `--force` to clean up without these checks, e.g. when the state file can't be read: first make sure no job of the workflow still runs.
 
 #### `stop`
 

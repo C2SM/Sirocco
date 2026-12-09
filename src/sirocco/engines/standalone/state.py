@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Self
 
-from ruamel.yaml import YAML
+from ruamel.yaml import YAML, YAMLError
 
 from sirocco.core.graph_items import GraphItem
 
@@ -42,6 +42,10 @@ STATE_FILE_NAME = "state.yaml"  # In the run root
 NO_ID = "_NO_ID_"
 COMPLETED = -1
 """Rank of the tasks the front already left behind"""
+
+
+class InvalidStateError(Exception):
+    """The state file can't be read, e.g. written by an unreleased version without header"""
 
 
 class TaskStatus(enum.Enum):
@@ -194,24 +198,33 @@ class WorkflowState:
 
     @classmethod
     def read(cls, path: Path) -> Self | None:
-        """State in `path`, `None` if there is no state file"""
+        """State in `path`, `None` if there is no state file
+
+        Raises `InvalidStateError` if the file is not a valid state file.
+        """
         if not path.exists():
             return None
-        yaml_state = YAML(typ="safe", pure=True).load(path)
-        return cls(
-            run_id=yaml_state["run_id"],
-            revision=yaml_state["revision"],
-            status=WorkflowStatus[yaml_state["status"]],
-            reason=yaml_state["reason"],
-            scheduler=yaml_state["scheduler"],
-            committed_by=yaml_state["committed_by"],
-            sirocco_jobid=yaml_state["sirocco_jobid"],
-            completed_tasks=[TaskRecord.from_yaml(yaml_record) for yaml_record in yaml_state["completed_tasks"]],
-            cool_down_tasks=[TaskRecord.from_yaml(yaml_record) for yaml_record in yaml_state["cool_down_tasks"]],
-            front=[
-                [TaskRecord.from_yaml(yaml_record) for yaml_record in generation] for generation in yaml_state["front"]
-            ],
-        )
+        try:
+            yaml_state = YAML(typ="safe", pure=True).load(path)
+            state = cls(
+                run_id=yaml_state["run_id"],
+                revision=yaml_state["revision"],
+                status=WorkflowStatus[yaml_state["status"]],
+                reason=yaml_state["reason"],
+                scheduler=yaml_state["scheduler"],
+                committed_by=yaml_state["committed_by"],
+                sirocco_jobid=yaml_state["sirocco_jobid"],
+                completed_tasks=[TaskRecord.from_yaml(yaml_record) for yaml_record in yaml_state["completed_tasks"]],
+                cool_down_tasks=[TaskRecord.from_yaml(yaml_record) for yaml_record in yaml_state["cool_down_tasks"]],
+                front=[
+                    [TaskRecord.from_yaml(yaml_record) for yaml_record in generation]
+                    for generation in yaml_state["front"]
+                ],
+            )
+        except (YAMLError, KeyError, TypeError, AttributeError) as error:
+            msg = f"Cannot read state file {path}: {error!r}"
+            raise InvalidStateError(msg) from error
+        return state
 
     def write(self, path: Path) -> None:
         """Write the state to `path` atomically
