@@ -94,24 +94,6 @@ def test_lock_released_on_error(tmp_path):
     assert not lock_path(tmp_path).exists()
 
 
-def test_unreadable_state(tmp_path):
-    """A state file without header is refused, unless the transaction doesn't read the state"""
-    state_file = tmp_path / RUN_ROOT_NAME / STATE_FILE_NAME
-    state_file.parent.mkdir()
-    state_file.write_text("sirocco_jobid: _NO_ID_\ncompleted_tasks: []\ncool_down_tasks: []\nfront: []\n")
-    with (
-        pytest.raises(
-            CommandOutcome, match=r"Cannot read state file .*KeyError\('run_id'\).*--cleanup --force"
-        ) as outcome,
-        Transaction.begin(tmp_path, "stop", wait=0),
-    ):
-        pass
-    assert outcome.value.outcome == Outcome.REFUSED
-    assert not lock_path(tmp_path).exists()
-    with Transaction.begin(tmp_path, "start --cleanup --force", wait=0, read_state=False) as transaction:
-        assert transaction.state is None
-
-
 def test_busy_while_held(tmp_path, caplog):
     logger = logging.getLogger("test_busy_while_held")
     caplog.set_level(logging.INFO, logger=logger.name)

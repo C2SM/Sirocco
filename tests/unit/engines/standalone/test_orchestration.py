@@ -338,12 +338,18 @@ def test_clean_up_running(tmp_path, test_rootdir, monkeypatch):
     assert outcome.value.outcome == Outcome.REFUSED
 
 
-def test_forced_clean_up(tmp_path, test_rootdir, monkeypatch):
-    """A forced cleanup doesn't read the state: it neither checks for running jobs nor fails on an unreadable state"""
+def test_unreadable_state(tmp_path, test_rootdir, monkeypatch):
+    """A state file without header is refused, `start --cleanup --force` starts again without reading it"""
     sim = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch)
     state = sim.run("start")
     state_file = sim.run_root / STATE_FILE_NAME
     state_file.write_text(state_file.read_text().replace("run_id:", "run:"))  # As written by an unreleased version
+    with pytest.raises(
+        CommandOutcome, match=r"Cannot read state file .*KeyError\('run_id'\).*--cleanup --force"
+    ) as outcome:
+        sim.run("stop")
+    assert outcome.value.outcome == Outcome.REFUSED
+    # Still running according to the unreadable state: the forced cleanup doesn't check
     with Transaction.begin(sim.config_dir, "start --cleanup --force", wait=0, read_state=False) as transaction:
         clean_up(transaction)
         restarted = sim.engine().start(transaction, logger=LOGGER)
