@@ -247,6 +247,15 @@ def add_now(width: int = 25) -> str:
     return "\n".join([f"{space}╭{date_rule}╮", f"{rule}┤ {date_str} ├{rule}", f"{space}╰{date_rule}╯"])
 
 
+def workflow_rootdir(config_dir: Path) -> Path:
+    """Resolved `config_dir`, refused before anything is created in it if it holds no workflow config"""
+    config_filename = parsing.ConfigWorkflow._CONFIG_FILENAME
+    if not (config_dir / config_filename).is_file():
+        msg = f"no {config_filename} in {config_dir}, not a workflow directory"
+        raise typer.BadParameter(msg, param_hint="CONFIG_DIR")
+    return config_dir.resolve()
+
+
 def end_command(out: Console, outcome: CommandOutcome) -> NoReturn:
     """End a command that didn't commit (no-op, refused, busy, ...) with the exit code of its outcome"""
     icon = CmdStatus.SUCCESS if outcome.outcome.exit_code == 0 else CmdStatus.FAIL
@@ -319,7 +328,7 @@ def start(
     if force and not cleanup:
         msg = "only works with --cleanup"
         raise typer.BadParameter(msg, param_hint="--force")
-    config_rootdir = config_dir.resolve()
+    config_rootdir = workflow_rootdir(config_dir)
     out = console  # Until the log is set up, which the cleanup deletes
     command = "start"
     if cleanup:
@@ -362,7 +371,7 @@ def restart(
     *,
     wait: WAIT_OPTION_T = DEFAULT_WAIT,
 ):
-    config_rootdir = config_dir.resolve()
+    config_rootdir = workflow_rootdir(config_dir)
     tee_console = log_console(config_rootdir)
     tee_console.print(add_now())
     tee_console.print(f"{CmdStatus.PLAY} Restarting workflow at {config_rootdir} ...")
@@ -402,7 +411,7 @@ def stop(
     ] = False,
     wait: WAIT_OPTION_T = DEFAULT_WAIT,
 ):
-    config_rootdir = config_dir.resolve()
+    config_rootdir = workflow_rootdir(config_dir)
     tee_console = log_console(config_rootdir)
     tee_console.print(add_now())
     msg = f"{CmdStatus.PLAY} Stopping workflow at {config_rootdir}"
@@ -436,7 +445,7 @@ def continue_wf(
     # Only for the continuation job: refused elsewhere (see `check_continue`)
     std_console = Console(force_terminal=True, color_system="truecolor", highlight=False)
     std_console.print(add_now())
-    config_rootdir = config_dir.resolve()
+    config_rootdir = workflow_rootdir(config_dir)
     std_console.print(f"{CmdStatus.PLAY} Continue workflow ...")
     logger = get_logger("std", config_rootdir)
     try:
