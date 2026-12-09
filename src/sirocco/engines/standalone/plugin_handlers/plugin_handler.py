@@ -47,6 +47,7 @@ class PluginHandler[T: core.Task](ABC):
     context_filename: ClassVar[str] = "sirocco_context.yaml"
     clean_up_rundir: ClassVar[bool] = True  # Wipe the run directory before preparing it
     scheduler_uenv: ClassVar[bool] = True  # Let the scheduler start the job in the task uenv and view
+    sirocco_job: ClassVar[bool] = False  # Job running a sirocco command, which must know its job id
 
     task: T
     run_root: Path  # Root of all task run directories
