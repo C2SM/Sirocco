@@ -17,7 +17,8 @@ Each command runs in a transaction (see `transaction.py`), which holds the lock 
 commits the state. The commands that move the front forward (`start`, `continue`,
 `restart`) are engine methods, as they need the graph. `stop` and the cleanup of
 `start --cleanup` are functions working on the state file alone, so that they work
-even when the config is broken or no longer matches the state.
+even when the config is broken or no longer matches the state. So are the checks of
+the preconditions of each command, which run before the config is parsed.
 """
 
 from __future__ import annotations
@@ -270,43 +271,27 @@ class StandaloneEngine:
 
     # =========== Methods to control the workflow, each in a transaction ===========
 
+    # The preconditions of each command are checked beforehand, on the state alone (`check_start`,
+    # `check_continue`, `check_restart`), so that a refused command doesn't parse the config.
+
     def start(self, transaction: Transaction, logger: logging.Logger) -> WorkflowState:
+        """Start the workflow, once `check_start` passed and the previous run was cleaned up"""
         self.logger = logger
-        if transaction.state is not None:
-            msg = "Workflow already exists, cannot start. Use --cleanup to clean up before starting."
-            raise CommandOutcome(Outcome.REFUSED, msg)
         self.init_front()
         self.auto_submit()
         return transaction.commit(self.workflow_state())
 
-    def continue_wf(self, transaction: Transaction, logger: logging.Logger) -> WorkflowState:
-        """Continue the workflow, from its continuation job only
-
-        The continuation job only acts if the committed state names it: a continuation job of a stopped workflow,
-        or submitted by a command that failed before committing, is a no-op.
-        """  # NOTE: cannot use "continue"
+    def continue_wf(self, transaction: Transaction, state: WorkflowState, logger: logging.Logger) -> WorkflowState:
+        """Continue the workflow from the committed `state`, once `check_continue` passed"""  # NOTE: cannot use "continue"
         self.logger = logger
-        if (state := transaction.state) is None:
-            raise CommandOutcome(Outcome.REFUSED, "Workflow did not start, cannot continue")
-        if (jobid := Scheduler.current_jobid()) is None:
-            msg = "`sirocco continue` only runs in the continuation job of the workflow"
-            raise CommandOutcome(Outcome.REFUSED, msg)
-        if state.sirocco_jobid != jobid:
-            msg = f"Continuation job {jobid} superseded, the workflow is {state.status.value}"
-            if state.sirocco_jobid != NO_ID:
-                msg += f" with continuation job {state.sirocco_jobid}"
-            raise CommandOutcome(Outcome.NO_OP, msg)
         self.load_state(state)
         self.propagate_front()
         self.auto_submit()
         return transaction.commit(self.workflow_state())
 
-    def restart(self, transaction: Transaction, logger: logging.Logger) -> WorkflowState:
+    def restart(self, transaction: Transaction, state: WorkflowState, logger: logging.Logger) -> WorkflowState:
+        """Restart the workflow from the committed `state`, once `check_restart` passed"""
         self.logger = logger
-        if (state := transaction.state) is None:
-            raise CommandOutcome(Outcome.REFUSED, "Workflow did not start, cannot restart")
-        if state.status == WorkflowStatus.RUNNING:
-            raise CommandOutcome(Outcome.REFUSED, "Workflow ongoing, cannot restart")
         self.load_state(state)
         self.status = WorkflowStatus.RUNNING  # Restarting a failed workflow resubmits its front
         self.restart_front()
@@ -469,6 +454,57 @@ def scheduler_class(name: str | None) -> type[Scheduler]:
     return scheduler_cls
 
 
+def check_start(transaction: Transaction, *, cleanup: bool) -> None:
+    """Refuse to start a started workflow, or with `cleanup`, to clean it up while jobs of it may run
+
+    Checks nothing when the transaction didn't read the state (`start --cleanup --force`).
+    """
+    if (state := transaction.state) is None:
+        return
+    if not cleanup:
+        msg = "Workflow already exists, cannot start. Use --cleanup to clean up before starting."
+        raise CommandOutcome(Outcome.REFUSED, msg)
+    if state.status == WorkflowStatus.RUNNING:
+        raise CommandOutcome(Outcome.REFUSED, "Workflow running, stop it before cleaning it up")
+    scheduler = scheduler_class(state.scheduler)()
+    for record in state.cool_down_tasks:
+        try:
+            status = scheduler.get_status(record.jobid)
+        except UnknownJobError:
+            continue
+        if status in (TaskStatus.WAITING, TaskStatus.RUNNING):
+            msg = f"Task {record.label} (job {record.jobid}) still runs since a cool-down stop, cannot clean up"
+            raise CommandOutcome(Outcome.REFUSED, msg)
+
+
+def check_continue(transaction: Transaction) -> WorkflowState:
+    """Committed state to continue from, only in the continuation job it names
+
+    A continuation job of a stopped workflow, or submitted by a command that failed before committing,
+    is a no-op.
+    """
+    if (state := transaction.state) is None:
+        raise CommandOutcome(Outcome.REFUSED, "Workflow did not start, cannot continue")
+    if (jobid := Scheduler.current_jobid()) is None:
+        msg = "`sirocco continue` only runs in the continuation job of the workflow"
+        raise CommandOutcome(Outcome.REFUSED, msg)
+    if state.sirocco_jobid != jobid:
+        msg = f"Continuation job {jobid} superseded, the workflow is {state.status.value}"
+        if state.sirocco_jobid != NO_ID:
+            msg += f" with continuation job {state.sirocco_jobid}"
+        raise CommandOutcome(Outcome.NO_OP, msg)
+    return state
+
+
+def check_restart(transaction: Transaction) -> WorkflowState:
+    """Committed state to restart from, refused while the workflow runs"""
+    if (state := transaction.state) is None:
+        raise CommandOutcome(Outcome.REFUSED, "Workflow did not start, cannot restart")
+    if state.status == WorkflowStatus.RUNNING:
+        raise CommandOutcome(Outcome.REFUSED, "Workflow ongoing, cannot restart")
+    return state
+
+
 def stop_front(
     front_records: list[list[TaskRecord]], scheduler: Scheduler, mode: STOP_MODE_T, logger: logging.Logger
 ) -> list[TaskRecord]:
@@ -513,22 +549,10 @@ def stop(transaction: Transaction, mode: STOP_MODE_T, logger: logging.Logger) ->
 def clean_up(transaction: Transaction) -> None:
     """Delete the state and everything else the workflow generated, for `start --cleanup`
 
-    Refused while jobs of the workflow may run. Works on the state file alone. Checks nothing
-    when the transaction didn't read the state (`start --cleanup --force`).
+    Only once `check_start` passed and the config parsed, so that a broken config doesn't wipe the
+    previous run. Works on the state file alone.
     """
     config_rootdir = transaction.config_rootdir
-    if (state := transaction.state) is not None:
-        if state.status == WorkflowStatus.RUNNING:
-            raise CommandOutcome(Outcome.REFUSED, "Workflow running, stop it before cleaning it up")
-        scheduler = scheduler_class(state.scheduler)()
-        for record in state.cool_down_tasks:
-            try:
-                status = scheduler.get_status(record.jobid)
-            except UnknownJobError:
-                continue
-            if status in (TaskStatus.WAITING, TaskStatus.RUNNING):
-                msg = f"Task {record.label} (job {record.jobid}) still runs since a cool-down stop, cannot clean up"
-                raise CommandOutcome(Outcome.REFUSED, msg)
     # The state first: an interrupted cleanup leaves a workflow that didn't start
     transaction.discard_state()
     for item in transaction.run_root.iterdir():

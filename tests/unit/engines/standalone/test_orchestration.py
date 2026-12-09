@@ -28,8 +28,10 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Literal
 
 import pytest
+import typer.testing
 from ruamel.yaml import YAML
 
+from sirocco.cli import app
 from sirocco.engines.standalone import (
     CommandOutcome,
     Outcome,
@@ -37,6 +39,9 @@ from sirocco.engines.standalone import (
     Transaction,
     WorkflowState,
     WorkflowStatus,
+    check_continue,
+    check_restart,
+    check_start,
     clean_up,
     stop,
 )
@@ -177,19 +182,22 @@ class Simulation:
     def run(
         self, name: Literal["start", "continue", "stop", "restart"], mode: STOP_MODE_T = "cool-down"
     ) -> WorkflowState:
-        """Run command `name` in a transaction, `continue` as the continuation job of the state"""
+        """Run command `name` in a transaction as the CLI does, `continue` as the continuation job of the state"""
         if name == "continue" and (state := WorkflowState.read(self.run_root / STATE_FILE_NAME)):
             self.monkeypatch.setenv(JOBID_ENV_VAR, state.sirocco_jobid)
         with Transaction.begin(self.config_dir, name, wait=0) as transaction:
             match name:
                 case "start":
+                    check_start(transaction, cleanup=False)
                     return self.engine().start(transaction, logger=LOGGER)
                 case "continue":
-                    return self.engine().continue_wf(transaction, logger=LOGGER)
+                    committed_state = check_continue(transaction)
+                    return self.engine().continue_wf(transaction, committed_state, logger=LOGGER)
                 case "stop":
                     return stop(transaction, mode=mode, logger=LOGGER)
                 case "restart":
-                    return self.engine().restart(transaction, logger=LOGGER)
+                    committed_state = check_restart(transaction)
+                    return self.engine().restart(transaction, committed_state, logger=LOGGER)
 
     def command(
         self, name: Literal["start", "continue", "stop", "restart"], mode: STOP_MODE_T = "cool-down"
@@ -309,11 +317,11 @@ def test_continue_fencing(tmp_path, test_rootdir, monkeypatch):
     started = sim.run("start")
     with Transaction.begin(sim.config_dir, "continue", wait=0) as transaction:
         with pytest.raises(CommandOutcome, match="only runs in the continuation job") as outcome:
-            sim.engine().continue_wf(transaction, logger=LOGGER)
+            check_continue(transaction)
         assert outcome.value.outcome == Outcome.REFUSED
         monkeypatch.setenv(JOBID_ENV_VAR, "orphan")
         with pytest.raises(CommandOutcome, match="Continuation job orphan superseded") as outcome:
-            sim.engine().continue_wf(transaction, logger=LOGGER)
+            check_continue(transaction)
         assert outcome.value.outcome == Outcome.NO_OP
     assert WorkflowState.read(sim.run_root / STATE_FILE_NAME) == started
     assert sim.run("continue").revision == started.revision + 1
@@ -334,7 +342,7 @@ def test_clean_up_running(tmp_path, test_rootdir, monkeypatch):
         pytest.raises(CommandOutcome, match="stop it before") as outcome,
         Transaction.begin(sim.config_dir, "start --cleanup", wait=0) as transaction,
     ):
-        clean_up(transaction)
+        check_start(transaction, cleanup=True)
     assert outcome.value.outcome == Outcome.REFUSED
 
 
@@ -351,10 +359,22 @@ def test_unreadable_state(tmp_path, test_rootdir, monkeypatch):
     assert outcome.value.outcome == Outcome.REFUSED
     # Still running according to the unreadable state: the forced cleanup doesn't check
     with Transaction.begin(sim.config_dir, "start --cleanup --force", wait=0, read_state=False) as transaction:
+        check_start(transaction, cleanup=True)
         clean_up(transaction)
         restarted = sim.engine().start(transaction, logger=LOGGER)
     assert restarted.revision == 1
     assert restarted.run_id != state.run_id
+
+
+def test_clean_up_broken_config(tmp_path, test_rootdir, monkeypatch):
+    """`start --cleanup` parses the config before cleaning up: a broken config keeps the previous run"""
+    sim = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch)
+    sim.run("start")
+    stopped = sim.run("stop", mode="cancel")
+    (sim.config_dir / ConfigWorkflow._CONFIG_FILENAME).write_text("tasks: [")
+    result = typer.testing.CliRunner().invoke(app, ["start", "--cleanup", str(sim.config_dir)])
+    assert result.exit_code == Outcome.ABORTED.exit_code
+    assert WorkflowState.read(sim.run_root / STATE_FILE_NAME) == stopped
 
 
 def test_renamed_task(tmp_path, test_rootdir, monkeypatch):
@@ -371,6 +391,7 @@ def test_renamed_task(tmp_path, test_rootdir, monkeypatch):
     assert outcome.value.outcome == Outcome.REFUSED
     (sim.run_root / "leftover").mkdir()
     with Transaction.begin(sim.config_dir, "start --cleanup", wait=0) as transaction:
+        check_start(transaction, cleanup=True)
         clean_up(transaction)
         restarted = sim.engine().start(transaction, logger=LOGGER)
     assert restarted.revision == 1

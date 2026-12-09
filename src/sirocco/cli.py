@@ -23,6 +23,9 @@ from sirocco.engines.standalone import (
     Transaction,
     WorkflowState,
     WorkflowStatus,
+    check_continue,
+    check_restart,
+    check_start,
     clean_up,
 )
 from sirocco.engines.standalone import stop as stop_workflow
@@ -331,6 +334,9 @@ def start(
             logger=get_logger("std", config_rootdir),
             read_state=not force,
         ) as transaction:
+            check_start(transaction, cleanup=cleanup)
+            # Parse the config before cleaning up, so that a broken config doesn't wipe the previous run
+            engine = StandaloneEngine.from_config_path(config_rootdir)
             if cleanup:
                 clean_up(transaction)
             out = log_console(config_rootdir)
@@ -338,9 +344,7 @@ def start(
             if cleanup:
                 out.print(f"{CmdStatus.PLAY} Cleaned up workflow at {config_rootdir}")
             out.print(f"{CmdStatus.PLAY} Starting workflow at {config_rootdir} ...")
-            state = StandaloneEngine.from_config_path(config_rootdir).start(
-                transaction, get_logger("tee", config_rootdir)
-            )
+            state = engine.start(transaction, get_logger("tee", config_rootdir))
     except CommandOutcome as outcome:
         end_command(out, outcome)
     except Exception as e:
@@ -370,7 +374,8 @@ def restart(
             wait=wait,
             logger=logger,
         ) as transaction:
-            state = StandaloneEngine.from_config_path(config_rootdir).restart(transaction, logger)
+            committed_state = check_restart(transaction)
+            state = StandaloneEngine.from_config_path(config_rootdir).restart(transaction, committed_state, logger)
     except CommandOutcome as outcome:
         end_command(tee_console, outcome)
     except Exception as e:
@@ -428,7 +433,7 @@ def continue_wf(
     *,
     wait: WAIT_OPTION_T = CONTINUE_WAIT,
 ):
-    # Only for the continuation job: refused elsewhere (see `StandaloneEngine.continue_wf`)
+    # Only for the continuation job: refused elsewhere (see `check_continue`)
     std_console = Console(force_terminal=True, color_system="truecolor", highlight=False)
     std_console.print(add_now())
     config_rootdir = config_dir.resolve()
@@ -441,7 +446,8 @@ def continue_wf(
             wait=wait,
             logger=logger,
         ) as transaction:
-            state = StandaloneEngine.from_config_path(config_rootdir).continue_wf(transaction, logger)
+            committed_state = check_continue(transaction)
+            state = StandaloneEngine.from_config_path(config_rootdir).continue_wf(transaction, committed_state, logger)
     except CommandOutcome as outcome:
         end_command(std_console, outcome)
     except Exception as e:
