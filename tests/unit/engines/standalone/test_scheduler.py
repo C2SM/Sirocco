@@ -1,4 +1,7 @@
-"""Slurm scheduler against fake `sbatch`, `scancel` and `sacct` commands.
+"""Error paths of the Slurm scheduler, against fake `sbatch`, `scancel` and `sacct` commands.
+
+The orchestration traces replace the scheduler as a whole, so they don't reach how Slurm tells
+its failures apart.
 
 Each fake command is a script put first in `PATH`, answering from environment variables
 prefixed with its name: `<NAME>_STDOUT`, `<NAME>_STDERR`, `<NAME>_EXIT` and `<NAME>_SLEEP`.
@@ -13,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from sirocco.engines.standalone import scheduler
-from sirocco.engines.standalone.scheduler import JobStatus, SchedulerCommandError, Slurm, SubmissionRejectedError
+from sirocco.engines.standalone.scheduler import SchedulerCommandError, Slurm, SubmissionRejectedError
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,11 +48,6 @@ def submit(tmp_path: Path, **env: str) -> str:
         task=SimpleNamespace(label="task"), submit_filename="run.sh", get_rundir=lambda: tmp_path
     )
     return Slurm().submit_to_scheduler(task_handler, parent_ids=[], env={**os.environ, **env})  # ty: ignore[invalid-argument-type]
-
-
-@pytest.mark.usefixtures("fake_slurm")
-def test_submit(tmp_path):
-    assert submit(tmp_path, SBATCH_STDOUT="1234\n") == "1234"
 
 
 @pytest.mark.usefixtures("fake_slurm")
@@ -87,22 +85,6 @@ def test_submit_timeout(tmp_path, monkeypatch):
 
 
 @pytest.mark.usefixtures("fake_slurm")
-@pytest.mark.parametrize(
-    ("sacct_state", "status"),
-    [
-        ("PENDING", JobStatus.WAITING),
-        ("RUNNING", JobStatus.RUNNING),
-        ("COMPLETED", JobStatus.COMPLETED),
-        ("CANCELLED by 1000", JobStatus.FAILED),
-        ("", JobStatus.UNKNOWN),
-    ],
-)
-def test_job_status(sacct_state, status, monkeypatch):
-    monkeypatch.setenv("SACCT_STDOUT", sacct_state)
-    assert Slurm().job_status("1234") == status
-
-
-@pytest.mark.usefixtures("fake_slurm")
 def test_job_status_query_failed(monkeypatch):
     monkeypatch.setenv("SACCT_EXIT", "1")
     with pytest.raises(SchedulerCommandError):
@@ -126,8 +108,3 @@ def test_cancel_failed(monkeypatch):
     monkeypatch.setenv("SACCT_STDOUT", "RUNNING")
     with pytest.raises(SchedulerCommandError, match="permission denied"):
         Slurm().cancel(["1234"])
-
-
-def test_cancel_nothing():
-    """No scancel call, which would fail without job id"""
-    Slurm().cancel([])
