@@ -1,10 +1,13 @@
 """Simulate standalone orchestration against a fake job scheduler.
 
-Each sirocco command (start, continue, stop, restart) is run as in production: a fresh
-`StandaloneEngine` is built from the config for every command, the only memory between
-commands being the state file and the fake scheduler. Everything the engine does is
-recorded in a trace and compared to a reference file:
+Each sirocco command (start, continue, stop, restart) is run through the command line, as in
+production: in a transaction holding the workflow lock, with a fresh `StandaloneEngine` built
+from the config for every command, the only memory between commands being the state file and
+the fake scheduler. `continue` runs as the continuation job named in the state, unless a test
+runs it as another job. Everything the engine does is recorded in a trace and compared to a
+reference file:
 
+- every command, with its outcome when it ends early (no-op, refused, ...) and its exit code,
 - every submission (job id, parent job ids, dependency type, stdout/stderr mode),
 - every cancellation,
 - the state file after each command, in a compact form showing the front generations
@@ -12,8 +15,9 @@ recorded in a trace and compared to a reference file:
 - the run script of each submission (only when it changed since the last submission of
   the same task, to keep the reference readable).
 
-The cases cover front depths 3 (`parameters`), 2 (`partial-dates`) and, by overriding
+The scenarios cover front depths 3 (`parameters`), 2 (`partial-dates`) and, by overriding
 the config, 1 (`partial-dates` again), each depth propagating the front differently.
+`test_command_outcomes` runs commands where they don't apply, or on a broken config or state.
 
 On mismatch, the new output is written next to the reference with a `.new` suffix.
 Run pytest with `--reserialize` to regenerate the references after an intended change.
@@ -21,16 +25,25 @@ Run pytest with `--reserialize` to regenerate the references after an intended c
 
 from __future__ import annotations
 
+import logging
 import shutil
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar, Literal
 
 import pytest
+import typer.testing
 from ruamel.yaml import YAML
 
-from sirocco.engines.standalone import StandaloneEngine, WorkflowStatus
-from sirocco.engines.standalone.scheduler import DEPENDENCY_TYPE_T, STDOUTERR_MODE_T, Scheduler
-from sirocco.engines.standalone.state import TaskStatus
+from sirocco import cli
+from sirocco.engines.standalone import StandaloneEngine, WorkflowState
+from sirocco.engines.standalone.scheduler import (
+    DEPENDENCY_TYPE_T,
+    JOBID_ENV_VAR,
+    STDOUTERR_MODE_T,
+    Scheduler,
+    UnknownJobError,
+)
+from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME, TaskStatus
 from sirocco.parsing.yaml_data_models import ConfigWorkflow
 
 if TYPE_CHECKING:
@@ -38,6 +51,7 @@ if TYPE_CHECKING:
 
     from sirocco.core import Task
     from sirocco.engines.standalone.plugin_handlers import PluginHandler
+    from sirocco.engines.standalone.transaction import CommandOutcome
 
 # Cases with the front depth to use instead of the one of the config, if any
 ORCHESTRATION_CASES: list[tuple[str, int | None]] = [
@@ -57,6 +71,7 @@ class FakeCluster:
 
     rootdir: Path
     status: dict[str, TaskStatus] = field(default_factory=dict)
+    labels: dict[str, str] = field(default_factory=dict)  # task label of each job id
     trace: list[str] = field(default_factory=list)
     scripts: dict[str, str] = field(default_factory=dict)
     next_jobid: int = 1001
@@ -66,9 +81,10 @@ class FakeCluster:
 
 
 class FakeScheduler(Scheduler):
-    """Not registered (no `name`), the tests put it in place of slurm"""
+    """Not registered (no `name` at class creation), the tests put it in place of slurm"""
 
-    cluster: ClassVar[FakeCluster]
+    jobid_variable = "FAKE_JOB_ID"
+    fake_cluster: ClassVar[FakeCluster]
 
     def header_lines(self, task_handler: PluginHandler, stdouterr_mode: STDOUTERR_MODE_T = "overwrite") -> list[str]:
         return [
@@ -84,25 +100,28 @@ class FakeScheduler(Scheduler):
     ) -> str:
         task = task_handler.task
         # Worst case of Slurm forgetting finished jobs after `MinJobAge`: forgotten at once
-        if completed := [jobid for jobid in parent_ids if self.cluster.status[jobid] == TaskStatus.COMPLETED]:
+        if completed := [jobid for jobid in parent_ids if self.fake_cluster.status[jobid] == TaskStatus.COMPLETED]:
             msg = f"{task.label}: dependency on completed jobs {completed}: Job dependency problem"
             raise RuntimeError(msg)
-        jobid = str(self.cluster.next_jobid)
-        self.cluster.next_jobid += 1
-        self.cluster.status[jobid] = TaskStatus.WAITING
-        self.cluster.record(f"submit {task.label} ({jobid}) after {parent_ids} [{dependency_type}]")
+        jobid = str(self.fake_cluster.next_jobid)
+        self.fake_cluster.next_jobid += 1
+        self.fake_cluster.status[jobid] = TaskStatus.WAITING
+        self.fake_cluster.labels[jobid] = task.label
+        self.fake_cluster.record(f"submit {task.label} ({jobid}) after {parent_ids} [{dependency_type}]")
         script = task_handler.get_runscript_path().read_text()
-        if self.cluster.scripts.get(task.label) != script:
-            self.cluster.scripts[task.label] = script
-            self.cluster.record(f"--- run script {task.label}\n{script}\n---")
+        if self.fake_cluster.scripts.get(task.label) != script:
+            self.fake_cluster.scripts[task.label] = script
+            self.fake_cluster.record(f"--- run script {task.label}\n{script}\n---")
         return jobid
 
-    def get_status(self, task: Task, jobid: str) -> TaskStatus:  # noqa: ARG002
-        return self.cluster.status[jobid]
+    def get_status(self, jobid: str) -> TaskStatus:
+        if jobid not in self.fake_cluster.status:
+            raise UnknownJobError(jobid)
+        return self.fake_cluster.status[jobid]
 
-    def cancel(self, task: Task, jobid: str) -> None:
-        self.cluster.record(f"cancel {task.label} ({jobid})")
-        self.cluster.status[jobid] = TaskStatus.FAILED
+    def cancel(self, jobid: str) -> None:
+        self.fake_cluster.record(f"cancel {self.fake_cluster.labels[jobid]} ({jobid})")
+        self.fake_cluster.status[jobid] = TaskStatus.FAILED
 
 
 def compact_state(state_file: Path) -> str:
@@ -114,7 +133,7 @@ def compact_state(state_file: Path) -> str:
         coordinates = ", ".join(f"{key}={value}" for key, value in spec["coordinates"].items())
         return f"  {name}[{coordinates}] ({spec['jobid']})" if coordinates else f"  {name} ({spec['jobid']})"
 
-    lines = [f"--- state (continuation job {state['sirocco_jobid']})"]
+    lines = [f"--- state revision {state['revision']}, {state['status']} (continuation job {state['sirocco_jobid']})"]
     for k, generation in enumerate(state["front"]):
         lines.append(f"front[{k}]:")
         lines.extend(task(entry) for entry in generation)
@@ -126,40 +145,47 @@ def compact_state(state_file: Path) -> str:
 
 
 class Simulation:
-    def __init__(self, config_dir: Path, cluster: FakeCluster, front_depth: int | None = None) -> None:
+    def __init__(self, config_dir: Path, cluster: FakeCluster, monkeypatch: pytest.MonkeyPatch) -> None:
         self.config_dir = config_dir
         self.cluster = cluster
-        self.front_depth = front_depth
+        self.monkeypatch = monkeypatch
 
-    def engine(self) -> StandaloneEngine:
-        """Fresh engine, as built by each sirocco command"""
-        config = ConfigWorkflow.from_config_path(self.config_dir)
-        if self.front_depth is not None:
-            config = config.model_copy(update={"front_depth": self.front_depth})
-        return StandaloneEngine.from_config_workflow(config)
+    @property
+    def run_root(self) -> Path:
+        return self.config_dir / RUN_ROOT_NAME
 
-    def command(
-        self, name: Literal["start", "continue", "stop", "restart"], mode: Literal["cancel", "cool-down"] = "cool-down"
-    ) -> StandaloneEngine:
-        self.cluster.record(f"\n=== sirocco {name}")
-        engine = self.engine()
-        match name:
-            case "start":
-                engine.start(log_type="std")
-            case "continue":
-                engine.continue_wf(log_type="std")
-            case "stop":
-                engine.stop(mode=mode, log_type="std")
-            case "restart":
-                engine.restart(log_type="std")
-        self.cluster.record(f"status: {engine.status.name}")
-        self.cluster.record(compact_state(engine.state_file))
-        return engine
+    @property
+    def state_file(self) -> Path:
+        return self.run_root / STATE_FILE_NAME
+
+    def command(self, *args: str, note: str = "") -> None:
+        """Run `sirocco <args>` through the command line, recording its outcome, exit code and the state"""
+        self.cluster.record(f"\n=== sirocco {' '.join(args)}{note}")
+        result = typer.testing.CliRunner().invoke(cli.app, [*args, "--wait", "0", str(self.config_dir)])
+        self.cluster.record(f"exit {result.exit_code}")
+        self.cluster.record(compact_state(self.state_file) if self.state_file.exists() else "--- no state")
+
+    def continue_as(self, jobid: str | None) -> None:
+        """Run `sirocco continue` in job `jobid`, or outside of a Sirocco job if `None`"""
+        if jobid is None:
+            self.monkeypatch.delenv(JOBID_ENV_VAR, raising=False)
+            self.command("continue", note=" (outside of a Sirocco job)")
+        else:
+            self.monkeypatch.setenv(JOBID_ENV_VAR, jobid)
+            self.command("continue", note=f" (job {jobid})")
+
+    def continue_wf(self) -> None:
+        """Run `sirocco continue` in the continuation job named in the state"""
+        state = WorkflowState.read(self.state_file)
+        assert state is not None
+        self.continue_as(state.sirocco_jobid)
 
     def loaded_engine(self) -> StandaloneEngine:
         """Engine with the current state loaded, to inspect the front"""
-        engine = self.engine()
-        engine.load_state()
+        engine = StandaloneEngine.from_config_path(self.config_dir)
+        state = WorkflowState.read(self.state_file)
+        assert state is not None
+        engine.load_state(state)
         return engine
 
     def set_status(self, engine: StandaloneEngine, task: Task, status: TaskStatus) -> None:
@@ -183,18 +209,21 @@ def run_scenario(
             sim.set_status(engine, completed, TaskStatus.COMPLETED)
             sim.set_status(engine, failed, TaskStatus.FAILED)
             sim.set_status(engine, running, TaskStatus.RUNNING)
-            sim.command("continue")
+            sim.continue_wf()
             sim.command("restart")
             return
         for task in engine.front[0]:
             sim.set_status(engine, task, TaskStatus.COMPLETED)
-        sim.command("continue")
+        sim.continue_wf()
         if scenario != "fail" and step == STOP_STEP:
             # Stop while one task is running, then restart. In `cool_down_fail` and `cool_down_complete`,
             # the task left running by the cool-down stop fails or completes before the restart.
             engine = sim.loaded_engine()
             sim.set_status(engine, engine.front[0][0], TaskStatus.RUNNING)
-            sim.command("stop", mode="cancel" if scenario == "stop_cancel" else "cool-down")
+            if scenario == "stop_cancel":
+                sim.command("stop")
+            else:
+                sim.command("stop", "--cool-down")
             if scenario == "cool_down_fail":
                 sim.set_status(engine, engine.front[0][0], TaskStatus.FAILED)
             elif scenario == "cool_down_complete":
@@ -214,11 +243,35 @@ def simulation(
     config_dir = tmp_path / "config"
     shutil.copytree(test_rootdir / f"tests/cases/{case}/config", config_dir)
     cluster = FakeCluster(rootdir=config_dir)
-    monkeypatch.setattr(FakeScheduler, "cluster", cluster, raising=False)
+    monkeypatch.setattr(FakeScheduler, "fake_cluster", cluster, raising=False)
     monkeypatch.setitem(Scheduler.scheduler_classes, "slurm", FakeScheduler)
+    monkeypatch.setattr(FakeScheduler, "name", "slurm")
     # Avoid spawning a login shell, the fake scheduler doesn't use the environment
     monkeypatch.setattr(StandaloneEngine, "base_env", {"SIROCCO_TEST": "1"})
-    return Simulation(config_dir, cluster, front_depth)
+    # Restored after the test: the command line sets it for the whole process
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    if front_depth is not None:
+        from_config_path = ConfigWorkflow.from_config_path
+
+        def with_front_depth(*args, **kwargs) -> ConfigWorkflow:
+            return from_config_path(*args, **kwargs).model_copy(update={"front_depth": front_depth})
+
+        monkeypatch.setattr(ConfigWorkflow, "from_config_path", with_front_depth)
+
+    # Record how commands end when they end early or fail
+    end_command, report_failure = cli.end_command, cli.report_failure
+
+    def recording_end_command(out, outcome: CommandOutcome):
+        cluster.record(f"outcome: {outcome.outcome.value}: {outcome}")
+        end_command(out, outcome)
+
+    def recording_report_failure(out, what: str, error: Exception) -> None:
+        cluster.record(f"outcome: aborted: {what} failed: {type(error).__name__}")
+        report_failure(out, what, error)
+
+    monkeypatch.setattr(cli, "end_command", recording_end_command)
+    monkeypatch.setattr(cli, "report_failure", recording_report_failure)
+    return Simulation(config_dir, cluster, monkeypatch)
 
 
 def check_reference(text: str, reference: Path, pytestconfig: pytest.Config) -> None:
@@ -231,24 +284,73 @@ def check_reference(text: str, reference: Path, pytestconfig: pytest.Config) -> 
         pytest.fail(f"Output differs from {reference}. New output dumped to {new_path}.")
 
 
+def trace_text(sim: Simulation) -> str:
+    return "\n".join(sim.cluster.trace).lstrip() + "\n"
+
+
 @pytest.mark.parametrize("scenario", ["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete"])
 @pytest.mark.parametrize(("case", "front_depth"), ORCHESTRATION_CASES)
 def test_orchestration(case, front_depth, scenario, tmp_path, test_rootdir, monkeypatch, pytestconfig):
     sim = simulation(case, tmp_path, test_rootdir, monkeypatch, front_depth)
     run_scenario(sim, scenario)
-    trace = "\n".join(sim.cluster.trace).lstrip() + "\n"
     suffix = "" if front_depth is None else f"_front_depth_{front_depth}"
-    check_reference(trace, test_rootdir / f"tests/cases/{case}/data/standalone_{scenario}{suffix}.txt", pytestconfig)
+    check_reference(
+        trace_text(sim), test_rootdir / f"tests/cases/{case}/data/standalone_{scenario}{suffix}.txt", pytestconfig
+    )
 
 
-def test_restart_before_start(tmp_path, test_rootdir, monkeypatch, caplog):
-    engine = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch).engine()
-    engine.restart(log_type="std")
-    assert engine.status == WorkflowStatus.RESTART_FAILED
-    assert "Workflow did not start, cannot restart" in caplog.text
+def test_command_outcomes(tmp_path, test_rootdir, monkeypatch, pytestconfig, caplog):
+    """Commands where they don't apply, or on a broken config or state"""
+    sim = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch)
 
+    # Before start: refused
+    sim.command("stop")
+    sim.command("restart")
+    sim.continue_as(None)
 
-def test_stop_before_start(tmp_path, test_rootdir, monkeypatch, caplog):
-    engine = simulation("partial-dates", tmp_path, test_rootdir, monkeypatch).engine()
-    engine.stop(mode="cancel", log_type="std")
-    assert "Workflow did not start, cannot stop" in caplog.text
+    # Running: refused, except a continuation job the state doesn't name, which is a no-op
+    sim.command("start")
+    sim.command("start")
+    sim.command("start", "--cleanup")
+    sim.continue_as(None)
+    sim.continue_as("orphan")
+
+    # Several tasks failing before the same continuation job: all reported, none kept
+    engine = sim.loaded_engine()
+    for task in engine.front[0]:
+        sim.set_status(engine, task, TaskStatus.FAILED)
+    with caplog.at_level(logging.INFO):
+        sim.continue_wf()
+    assert f"because {', '.join(task.label for task in engine.front[0])} failed" in caplog.text
+
+    # Task renamed in the config since: stop and cleanup work on the state alone, restart is refused
+    sim.command("restart")
+    state = WorkflowState.read(sim.state_file)
+    assert state is not None
+    sim.cluster.record(f"# {state.front[0][0].label} renamed in the state")
+    state.front[0][0].name = "renamed"
+    state.write(sim.state_file)
+    sim.command("stop")
+    sim.command("restart")
+
+    # Broken config: the cleanup is aborted before deleting anything
+    config_file = sim.config_dir / ConfigWorkflow._CONFIG_FILENAME
+    config = config_file.read_text()
+    sim.cluster.record("# config broken")
+    config_file.write_text("tasks: [")
+    sim.command("start", "--cleanup")
+    sim.cluster.record("# config repaired")
+    config_file.write_text(config)
+    (sim.run_root / "leftover").mkdir()
+    sim.command("start", "--cleanup")
+    assert not (sim.run_root / "leftover").exists()
+
+    # State file without header, as written by an unreleased version: refused, unless forced
+    sim.cluster.record("# state header broken")
+    sim.state_file.write_text(sim.state_file.read_text().replace("run_id:", "run:"))
+    sim.command("stop")
+    sim.command("start", "--cleanup", "--force")
+
+    check_reference(
+        trace_text(sim), test_rootdir / "tests/cases/partial-dates/data/standalone_command_outcomes.txt", pytestconfig
+    )

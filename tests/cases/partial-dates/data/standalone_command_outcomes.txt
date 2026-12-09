@@ -1,0 +1,481 @@
+=== sirocco stop
+outcome: refused: Workflow did not start, cannot stop
+exit 3
+--- no state
+
+=== sirocco restart
+outcome: refused: Workflow did not start, cannot restart
+exit 3
+--- no state
+
+=== sirocco continue (outside of a Sirocco job)
+outcome: refused: Workflow did not start, cannot continue
+exit 3
+--- no state
+
+=== sirocco start
+submit icon__date_2026-01-01T00-00-00 (1001) after [] [ALL_COMPLETED]
+--- run script icon__date_2026-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2026-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-01-01T00:00:00+00:00
+
+true
+---
+submit icon__date_2027-01-01T00-00-00 (1002) after [] [ALL_COMPLETED]
+--- run script icon__date_2027-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2027-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
+
+true
+---
+submit waiter__date_2026-01-01T00-00-00 (1003) after ['1001'] [ALL_COMPLETED]
+--- run script waiter__date_2026-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=waiter__date_2026-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2026-07-01T00:00:00+00:00
+
+true
+---
+submit waiter__date_2026-07-01T00-00-00 (1004) after ['1001'] [ALL_COMPLETED]
+--- run script waiter__date_2026-07-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=waiter__date_2026-07-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-01-01T00:00:00+00:00
+
+true
+---
+submit biannual_postprocessing__date_2026-01-01T00-00-00 (1005) after ['1001'] [ALL_COMPLETED]
+--- run script biannual_postprocessing__date_2026-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=biannual_postprocessing__date_2026-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2026-07-01T00:00:00+00:00
+
+true
+---
+submit biannual_postprocessing__date_2026-07-01T00-00-00 (1006) after ['1001'] [ALL_COMPLETED]
+--- run script biannual_postprocessing__date_2026-07-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=biannual_postprocessing__date_2026-07-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-01-01T00:00:00+00:00
+
+true
+---
+submit waiter__date_2027-01-01T00-00-00 (1007) after ['1002'] [ALL_COMPLETED]
+--- run script waiter__date_2027-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=waiter__date_2027-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-07-01T00:00:00+00:00
+
+true
+---
+submit waiter__date_2027-07-01T00-00-00 (1008) after ['1002'] [ALL_COMPLETED]
+--- run script waiter__date_2027-07-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=waiter__date_2027-07-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
+
+true
+---
+submit biannual_postprocessing__date_2027-01-01T00-00-00 (1009) after ['1002'] [ALL_COMPLETED]
+--- run script biannual_postprocessing__date_2027-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=biannual_postprocessing__date_2027-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-07-01T00:00:00+00:00
+
+true
+---
+submit biannual_postprocessing__date_2027-07-01T00-00-00 (1010) after ['1002'] [ALL_COMPLETED]
+--- run script biannual_postprocessing__date_2027-07-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=biannual_postprocessing__date_2027-07-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
+
+true
+---
+submit Sirocco_continue (1011) after ['1001', '1002'] [ANY]
+--- run script Sirocco_continue
+#!/bin/bash -l
+
+#FAKE --job-name=Sirocco_continue --output=sirocco.log --mode=append
+
+export N_NODES=1
+
+export SIROCCO_SCHEDULER=slurm
+export SIROCCO_JOBID=${FAKE_JOB_ID}
+
+exec sirocco continue <ROOTDIR>
+---
+exit 0
+--- state revision 1, RUNNING (continuation job 1011)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1001)
+  icon[date=2027-01-01T00:00:00+00:00] (1002)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1003)
+  waiter[date=2026-07-01T00:00:00+00:00] (1004)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1006)
+  waiter[date=2027-01-01T00:00:00+00:00] (1007)
+  waiter[date=2027-07-01T00:00:00+00:00] (1008)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1009)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
+cool_down_tasks:
+completed_tasks:
+---
+
+=== sirocco start
+outcome: refused: Workflow already exists, cannot start. Use --cleanup to clean up before starting.
+exit 3
+--- state revision 1, RUNNING (continuation job 1011)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1001)
+  icon[date=2027-01-01T00:00:00+00:00] (1002)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1003)
+  waiter[date=2026-07-01T00:00:00+00:00] (1004)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1006)
+  waiter[date=2027-01-01T00:00:00+00:00] (1007)
+  waiter[date=2027-07-01T00:00:00+00:00] (1008)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1009)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
+cool_down_tasks:
+completed_tasks:
+---
+
+=== sirocco start --cleanup
+outcome: refused: Workflow running, stop it before cleaning it up
+exit 3
+--- state revision 1, RUNNING (continuation job 1011)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1001)
+  icon[date=2027-01-01T00:00:00+00:00] (1002)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1003)
+  waiter[date=2026-07-01T00:00:00+00:00] (1004)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1006)
+  waiter[date=2027-01-01T00:00:00+00:00] (1007)
+  waiter[date=2027-07-01T00:00:00+00:00] (1008)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1009)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
+cool_down_tasks:
+completed_tasks:
+---
+
+=== sirocco continue (outside of a Sirocco job)
+outcome: refused: `sirocco continue` only runs in the continuation job of the workflow
+exit 3
+--- state revision 1, RUNNING (continuation job 1011)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1001)
+  icon[date=2027-01-01T00:00:00+00:00] (1002)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1003)
+  waiter[date=2026-07-01T00:00:00+00:00] (1004)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1006)
+  waiter[date=2027-01-01T00:00:00+00:00] (1007)
+  waiter[date=2027-07-01T00:00:00+00:00] (1008)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1009)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
+cool_down_tasks:
+completed_tasks:
+---
+
+=== sirocco continue (job orphan)
+outcome: no-op: Continuation job orphan superseded, the workflow is running with continuation job 1011
+exit 0
+--- state revision 1, RUNNING (continuation job 1011)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1001)
+  icon[date=2027-01-01T00:00:00+00:00] (1002)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1003)
+  waiter[date=2026-07-01T00:00:00+00:00] (1004)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1006)
+  waiter[date=2027-01-01T00:00:00+00:00] (1007)
+  waiter[date=2027-07-01T00:00:00+00:00] (1008)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1009)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
+cool_down_tasks:
+completed_tasks:
+---
+# icon__date_2026-01-01T00-00-00 -> FAILED
+# icon__date_2027-01-01T00-00-00 -> FAILED
+
+=== sirocco continue (job 1011)
+cancel icon__date_2026-01-01T00-00-00 (1001)
+cancel icon__date_2027-01-01T00-00-00 (1002)
+cancel waiter__date_2026-01-01T00-00-00 (1003)
+cancel waiter__date_2026-07-01T00-00-00 (1004)
+cancel biannual_postprocessing__date_2026-01-01T00-00-00 (1005)
+cancel biannual_postprocessing__date_2026-07-01T00-00-00 (1006)
+cancel waiter__date_2027-01-01T00-00-00 (1007)
+cancel waiter__date_2027-07-01T00-00-00 (1008)
+cancel biannual_postprocessing__date_2027-01-01T00-00-00 (1009)
+cancel biannual_postprocessing__date_2027-07-01T00-00-00 (1010)
+exit 0
+--- state revision 2, FAILED (continuation job _NO_ID_)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1001)
+  icon[date=2027-01-01T00:00:00+00:00] (1002)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1003)
+  waiter[date=2026-07-01T00:00:00+00:00] (1004)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1006)
+  waiter[date=2027-01-01T00:00:00+00:00] (1007)
+  waiter[date=2027-07-01T00:00:00+00:00] (1008)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1009)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
+cool_down_tasks:
+completed_tasks:
+---
+
+=== sirocco restart
+cancel icon__date_2026-01-01T00-00-00 (1001)
+submit icon__date_2026-01-01T00-00-00 (1012) after [] [ALL_COMPLETED]
+cancel icon__date_2027-01-01T00-00-00 (1002)
+submit icon__date_2027-01-01T00-00-00 (1013) after [] [ALL_COMPLETED]
+cancel waiter__date_2026-01-01T00-00-00 (1003)
+submit waiter__date_2026-01-01T00-00-00 (1014) after ['1012'] [ALL_COMPLETED]
+cancel waiter__date_2026-07-01T00-00-00 (1004)
+submit waiter__date_2026-07-01T00-00-00 (1015) after ['1012'] [ALL_COMPLETED]
+cancel biannual_postprocessing__date_2026-01-01T00-00-00 (1005)
+submit biannual_postprocessing__date_2026-01-01T00-00-00 (1016) after ['1012'] [ALL_COMPLETED]
+cancel biannual_postprocessing__date_2026-07-01T00-00-00 (1006)
+submit biannual_postprocessing__date_2026-07-01T00-00-00 (1017) after ['1012'] [ALL_COMPLETED]
+cancel waiter__date_2027-01-01T00-00-00 (1007)
+submit waiter__date_2027-01-01T00-00-00 (1018) after ['1013'] [ALL_COMPLETED]
+cancel waiter__date_2027-07-01T00-00-00 (1008)
+submit waiter__date_2027-07-01T00-00-00 (1019) after ['1013'] [ALL_COMPLETED]
+cancel biannual_postprocessing__date_2027-01-01T00-00-00 (1009)
+submit biannual_postprocessing__date_2027-01-01T00-00-00 (1020) after ['1013'] [ALL_COMPLETED]
+cancel biannual_postprocessing__date_2027-07-01T00-00-00 (1010)
+submit biannual_postprocessing__date_2027-07-01T00-00-00 (1021) after ['1013'] [ALL_COMPLETED]
+submit Sirocco_continue (1022) after ['1012', '1013'] [ANY]
+exit 0
+--- state revision 3, RUNNING (continuation job 1022)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1012)
+  icon[date=2027-01-01T00:00:00+00:00] (1013)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1014)
+  waiter[date=2026-07-01T00:00:00+00:00] (1015)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1016)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1017)
+  waiter[date=2027-01-01T00:00:00+00:00] (1018)
+  waiter[date=2027-07-01T00:00:00+00:00] (1019)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1020)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1021)
+cool_down_tasks:
+completed_tasks:
+---
+# icon__date_2026-01-01T00-00-00 renamed in the state
+
+=== sirocco stop
+cancel Sirocco_continue (1022)
+cancel icon__date_2026-01-01T00-00-00 (1012)
+cancel icon__date_2027-01-01T00-00-00 (1013)
+cancel waiter__date_2026-01-01T00-00-00 (1014)
+cancel waiter__date_2026-07-01T00-00-00 (1015)
+cancel biannual_postprocessing__date_2026-01-01T00-00-00 (1016)
+cancel biannual_postprocessing__date_2026-07-01T00-00-00 (1017)
+cancel waiter__date_2027-01-01T00-00-00 (1018)
+cancel waiter__date_2027-07-01T00-00-00 (1019)
+cancel biannual_postprocessing__date_2027-01-01T00-00-00 (1020)
+cancel biannual_postprocessing__date_2027-07-01T00-00-00 (1021)
+exit 0
+--- state revision 4, STOPPED (continuation job _NO_ID_)
+front[0]:
+  renamed[date=2026-01-01T00:00:00+00:00] (1012)
+  icon[date=2027-01-01T00:00:00+00:00] (1013)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1014)
+  waiter[date=2026-07-01T00:00:00+00:00] (1015)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1016)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1017)
+  waiter[date=2027-01-01T00:00:00+00:00] (1018)
+  waiter[date=2027-07-01T00:00:00+00:00] (1019)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1020)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1021)
+cool_down_tasks:
+completed_tasks:
+---
+
+=== sirocco restart
+outcome: refused: The workflow state names task renamed__date_2026-01-01T00-00-00, which the config doesn't define anymore. Start the workflow again with --cleanup.
+exit 3
+--- state revision 4, STOPPED (continuation job _NO_ID_)
+front[0]:
+  renamed[date=2026-01-01T00:00:00+00:00] (1012)
+  icon[date=2027-01-01T00:00:00+00:00] (1013)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1014)
+  waiter[date=2026-07-01T00:00:00+00:00] (1015)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1016)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1017)
+  waiter[date=2027-01-01T00:00:00+00:00] (1018)
+  waiter[date=2027-07-01T00:00:00+00:00] (1019)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1020)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1021)
+cool_down_tasks:
+completed_tasks:
+---
+# config broken
+
+=== sirocco start --cleanup
+outcome: aborted: Workflow start failed: ParserError
+exit 1
+--- state revision 4, STOPPED (continuation job _NO_ID_)
+front[0]:
+  renamed[date=2026-01-01T00:00:00+00:00] (1012)
+  icon[date=2027-01-01T00:00:00+00:00] (1013)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1014)
+  waiter[date=2026-07-01T00:00:00+00:00] (1015)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1016)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1017)
+  waiter[date=2027-01-01T00:00:00+00:00] (1018)
+  waiter[date=2027-07-01T00:00:00+00:00] (1019)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1020)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1021)
+cool_down_tasks:
+completed_tasks:
+---
+# config repaired
+
+=== sirocco start --cleanup
+submit icon__date_2026-01-01T00-00-00 (1023) after [] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00 (1024) after [] [ALL_COMPLETED]
+submit waiter__date_2026-01-01T00-00-00 (1025) after ['1023'] [ALL_COMPLETED]
+submit waiter__date_2026-07-01T00-00-00 (1026) after ['1023'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-01-01T00-00-00 (1027) after ['1023'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-07-01T00-00-00 (1028) after ['1023'] [ALL_COMPLETED]
+submit waiter__date_2027-01-01T00-00-00 (1029) after ['1024'] [ALL_COMPLETED]
+submit waiter__date_2027-07-01T00-00-00 (1030) after ['1024'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2027-01-01T00-00-00 (1031) after ['1024'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2027-07-01T00-00-00 (1032) after ['1024'] [ALL_COMPLETED]
+submit Sirocco_continue (1033) after ['1023', '1024'] [ANY]
+exit 0
+--- state revision 1, RUNNING (continuation job 1033)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1023)
+  icon[date=2027-01-01T00:00:00+00:00] (1024)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1025)
+  waiter[date=2026-07-01T00:00:00+00:00] (1026)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1027)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1028)
+  waiter[date=2027-01-01T00:00:00+00:00] (1029)
+  waiter[date=2027-07-01T00:00:00+00:00] (1030)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1031)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1032)
+cool_down_tasks:
+completed_tasks:
+---
+# state header broken
+
+=== sirocco stop
+outcome: refused: Cannot read state file <ROOTDIR>/run/state.yaml: KeyError('run_id'). Make sure no job of the workflow still runs, then start it again with --cleanup --force.
+exit 3
+--- state revision 1, RUNNING (continuation job 1033)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1023)
+  icon[date=2027-01-01T00:00:00+00:00] (1024)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1025)
+  waiter[date=2026-07-01T00:00:00+00:00] (1026)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1027)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1028)
+  waiter[date=2027-01-01T00:00:00+00:00] (1029)
+  waiter[date=2027-07-01T00:00:00+00:00] (1030)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1031)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1032)
+cool_down_tasks:
+completed_tasks:
+---
+
+=== sirocco start --cleanup --force
+submit icon__date_2026-01-01T00-00-00 (1034) after [] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00 (1035) after [] [ALL_COMPLETED]
+submit waiter__date_2026-01-01T00-00-00 (1036) after ['1034'] [ALL_COMPLETED]
+submit waiter__date_2026-07-01T00-00-00 (1037) after ['1034'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-01-01T00-00-00 (1038) after ['1034'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2026-07-01T00-00-00 (1039) after ['1034'] [ALL_COMPLETED]
+submit waiter__date_2027-01-01T00-00-00 (1040) after ['1035'] [ALL_COMPLETED]
+submit waiter__date_2027-07-01T00-00-00 (1041) after ['1035'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2027-01-01T00-00-00 (1042) after ['1035'] [ALL_COMPLETED]
+submit biannual_postprocessing__date_2027-07-01T00-00-00 (1043) after ['1035'] [ALL_COMPLETED]
+submit Sirocco_continue (1044) after ['1034', '1035'] [ANY]
+exit 0
+--- state revision 1, RUNNING (continuation job 1044)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00] (1034)
+  icon[date=2027-01-01T00:00:00+00:00] (1035)
+front[1]:
+  waiter[date=2026-01-01T00:00:00+00:00] (1036)
+  waiter[date=2026-07-01T00:00:00+00:00] (1037)
+  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1038)
+  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1039)
+  waiter[date=2027-01-01T00:00:00+00:00] (1040)
+  waiter[date=2027-07-01T00:00:00+00:00] (1041)
+  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1042)
+  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1043)
+cool_down_tasks:
+completed_tasks:
+---
