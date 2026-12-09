@@ -201,13 +201,13 @@ A failed `continue` stops the workflow in cool-down mode rather than failing it:
 
 ### Commands
 
-| Command    | Under the lock                                                                                                                                                                                                                                     | No-op when                         |
-|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------|
-| `start`    | refused if a committed state exists. With `--cleanup`: refused while jobs of the workflow may run (running workflow, kept cool-down tasks), then deletes the state file and everything else in `run/` except `run/.sirocco/`, and starts a new run |                                    |
-| `continue` | fencing, then moves the front forward and submits the next continuation job                                                                                                                                                                        | not the committed continuation job |
-| `restart`  | refused if running, or if the state names tasks the config no longer defines (`start --cleanup` is then the way)                                                                                                                                   |                                    |
-| `stop`     | stops a running workflow. In cancel mode, also cancels the tasks kept by an earlier cool-down stop                                                                                                                                                 | stopped and nothing left to cancel |
-| `recover`  | see above                                                                                                                                                                                                                                          | nothing to recover                 |
+What each command does under the lock, and when it is a no-op:
+
+- `start`: refused if a committed state exists. With `--cleanup`: refused while jobs of the workflow may run (running workflow, kept cool-down tasks), then deletes the state file and everything else in `run/` except `run/.sirocco/`, and starts a new run.
+- `continue`: fencing, then moves the front forward and submits the next continuation job. No-op when not the committed continuation job.
+- `restart`: refused if running, or if the state names tasks the config no longer defines (`start --cleanup` is then the way).
+- `stop`: stops a running workflow. In cancel mode, also cancels the tasks kept by an earlier cool-down stop. No-op when stopped and nothing left to cancel.
+- `recover`: see above. No-op when there is nothing to recover.
 
 A workflow is started once its state file exists: `run/` alone doesn't count, since it holds `run/.sirocco/`. A `start` rolled back before its first commit can therefore be run again without `--cleanup`. `start --cleanup` deletes the old state before starting, so that its journal starts from no state and never refers to the previous run.
 
