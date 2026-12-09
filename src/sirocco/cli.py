@@ -224,7 +224,7 @@ def visualize(
 
 DEFAULT_WAIT = 60.0  # Seconds an interactive command waits for the lock
 CONTINUE_WAIT = (
-    1800.0  # Seconds the continuation job waits for the lock: giving up leaves the workflow without continuation
+    120.0  # Seconds the continuation job waits for the lock: giving up leaves the workflow without continuation
 )
 
 WAIT_OPTION_T = Annotated[
