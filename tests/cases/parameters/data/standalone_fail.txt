@@ -129,7 +129,7 @@ export SIROCCO_JOBID=${FAKE_JOB_ID}
 
 exec sirocco continue <ROOTDIR>
 ---
-status: RUNNING
+exit 0
 --- state revision 1, RUNNING (continuation job 1010)
 front[0]:
   icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
@@ -149,7 +149,7 @@ completed_tasks:
 # icon__date_2026-01-01T00-00-00__bar_3.0__foo_0 -> COMPLETED
 # icon__date_2026-01-01T00-00-00__bar_3.0__foo_1 -> COMPLETED
 
-=== sirocco continue
+=== sirocco continue (job 1010)
 submit statistics_foo_bar__date_2026-07-01T00-00-00 (1011) after ['1007'] [ALL_COMPLETED]
 --- run script statistics_foo_bar__date_2026-07-01T00-00-00
 #!/bin/bash -l
@@ -203,7 +203,7 @@ export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
 python icon.py --restart <ROOTDIR>/run/icon__date_2027-01-01T00-00-00__bar_3.0__foo_1/restart  --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
 ---
 submit Sirocco_continue (1015) after ['1003', '1004', '1005'] [ANY]
-status: RUNNING
+exit 0
 --- state revision 2, RUNNING (continuation job 1015)
 front[0]:
   statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
@@ -228,7 +228,7 @@ completed_tasks:
 # icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 -> FAILED
 # icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 -> RUNNING
 
-=== sirocco continue
+=== sirocco continue (job 1015)
 cancel icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 (1004)
 cancel statistics_foo_bar__date_2026-01-01T00-00-00 (1006)
 cancel statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1007)
@@ -238,7 +238,7 @@ cancel statistics_foo_bar__date_2026-07-01T00-00-00 (1011)
 cancel statistics_foo__date_2027-01-01T00-00-00__bar_3.0 (1012)
 cancel icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1013)
 cancel icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1014)
-status: FAILED
+exit 0
 --- state revision 3, FAILED (continuation job _NO_ID_)
 front[0]:
   icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
@@ -281,7 +281,7 @@ submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1023) after ['1019'] [ALL
 cancel icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1014)
 submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1024) after ['1020'] [ALL_COMPLETED]
 submit Sirocco_continue (1025) after ['1016', '1005', '1017'] [ANY]
-status: RUNNING
+exit 0
 --- state revision 4, RUNNING (continuation job 1025)
 front[0]:
   icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
