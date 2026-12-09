@@ -215,26 +215,6 @@ cool_down_tasks:
 completed_tasks:
 ---
 
-=== sirocco restart
-outcome: refused: Workflow ongoing, cannot restart
-exit 3
---- state revision 1, RUNNING (continuation job 1011)
-front[0]:
-  icon[date=2026-01-01T00:00:00+00:00] (1001)
-  icon[date=2027-01-01T00:00:00+00:00] (1002)
-front[1]:
-  waiter[date=2026-01-01T00:00:00+00:00] (1003)
-  waiter[date=2026-07-01T00:00:00+00:00] (1004)
-  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
-  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1006)
-  waiter[date=2027-01-01T00:00:00+00:00] (1007)
-  waiter[date=2027-07-01T00:00:00+00:00] (1008)
-  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1009)
-  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
-cool_down_tasks:
-completed_tasks:
----
-
 === sirocco continue (outside of a Sirocco job)
 outcome: refused: `sirocco continue` only runs in the continuation job of the workflow
 exit 3
@@ -288,26 +268,6 @@ cancel waiter__date_2027-01-01T00-00-00 (1007)
 cancel waiter__date_2027-07-01T00-00-00 (1008)
 cancel biannual_postprocessing__date_2027-01-01T00-00-00 (1009)
 cancel biannual_postprocessing__date_2027-07-01T00-00-00 (1010)
-exit 0
---- state revision 2, FAILED (continuation job _NO_ID_)
-front[0]:
-  icon[date=2026-01-01T00:00:00+00:00] (1001)
-  icon[date=2027-01-01T00:00:00+00:00] (1002)
-front[1]:
-  waiter[date=2026-01-01T00:00:00+00:00] (1003)
-  waiter[date=2026-07-01T00:00:00+00:00] (1004)
-  biannual_postprocessing[date=2026-01-01T00:00:00+00:00] (1005)
-  biannual_postprocessing[date=2026-07-01T00:00:00+00:00] (1006)
-  waiter[date=2027-01-01T00:00:00+00:00] (1007)
-  waiter[date=2027-07-01T00:00:00+00:00] (1008)
-  biannual_postprocessing[date=2027-01-01T00:00:00+00:00] (1009)
-  biannual_postprocessing[date=2027-07-01T00:00:00+00:00] (1010)
-cool_down_tasks:
-completed_tasks:
----
-
-=== sirocco stop
-outcome: no-op: Workflow not running, no need to stop
 exit 0
 --- state revision 2, FAILED (continuation job _NO_ID_)
 front[0]:

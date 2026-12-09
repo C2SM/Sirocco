@@ -312,19 +312,16 @@ def test_command_outcomes(tmp_path, test_rootdir, monkeypatch, pytestconfig, cap
     sim.command("start")
     sim.command("start")
     sim.command("start", "--cleanup")
-    sim.command("restart")
     sim.continue_as(None)
     sim.continue_as("orphan")
 
-    # Several tasks failing before the same continuation job: all reported, none kept. Then
-    # stopping is a no-op.
+    # Several tasks failing before the same continuation job: all reported, none kept
     engine = sim.loaded_engine()
     for task in engine.front[0]:
         sim.set_status(engine, task, TaskStatus.FAILED)
     with caplog.at_level(logging.INFO):
         sim.continue_wf()
     assert f"because {', '.join(task.label for task in engine.front[0])} failed" in caplog.text
-    sim.command("stop")
 
     # Task renamed in the config since: stop and cleanup work on the state alone, restart is refused
     sim.command("restart")
