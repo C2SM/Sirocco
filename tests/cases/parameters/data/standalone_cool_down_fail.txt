@@ -264,26 +264,26 @@ completed_tasks:
 
 === sirocco restart
 cancel statistics_foo__date_2026-01-01T00-00-00__bar_3.0 (1003)
-submit statistics_foo__date_2026-01-01T00-00-00__bar_3.0 (1016) after [] [ALL_COMPLETED]
 cancel icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 (1004)
-submit icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 (1017) after [] [ALL_COMPLETED]
 cancel icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 (1005)
-submit icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 (1018) after [] [ALL_COMPLETED]
 cancel statistics_foo_bar__date_2026-01-01T00-00-00 (1006)
-submit statistics_foo_bar__date_2026-01-01T00-00-00 (1019) after ['1016'] [ALL_COMPLETED]
 cancel statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1007)
-submit statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1020) after ['1017', '1018'] [ALL_COMPLETED]
 cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1008)
-submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1021) after ['1017'] [ALL_COMPLETED]
 cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1009)
-submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1022) after ['1018'] [ALL_COMPLETED]
 cancel statistics_foo_bar__date_2026-07-01T00-00-00 (1011)
-submit statistics_foo_bar__date_2026-07-01T00-00-00 (1023) after ['1020'] [ALL_COMPLETED]
 cancel statistics_foo__date_2027-01-01T00-00-00__bar_3.0 (1012)
-submit statistics_foo__date_2027-01-01T00-00-00__bar_3.0 (1024) after ['1021', '1022'] [ALL_COMPLETED]
 cancel icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1013)
-submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1025) after ['1021'] [ALL_COMPLETED]
 cancel icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1014)
+submit statistics_foo__date_2026-01-01T00-00-00__bar_3.0 (1016) after [] [ALL_COMPLETED]
+submit icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 (1017) after [] [ALL_COMPLETED]
+submit icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 (1018) after [] [ALL_COMPLETED]
+submit statistics_foo_bar__date_2026-01-01T00-00-00 (1019) after ['1016'] [ALL_COMPLETED]
+submit statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1020) after ['1017', '1018'] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1021) after ['1017'] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1022) after ['1018'] [ALL_COMPLETED]
+submit statistics_foo_bar__date_2026-07-01T00-00-00 (1023) after ['1020'] [ALL_COMPLETED]
+submit statistics_foo__date_2027-01-01T00-00-00__bar_3.0 (1024) after ['1021', '1022'] [ALL_COMPLETED]
+submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1025) after ['1021'] [ALL_COMPLETED]
 submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1026) after ['1022'] [ALL_COMPLETED]
 submit Sirocco_continue (1027) after ['1016', '1017', '1018'] [ANY]
 exit 0

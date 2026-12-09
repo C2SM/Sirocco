@@ -18,6 +18,7 @@ reference file:
 The scenarios cover front depths 3 (`parameters`), 2 (`partial-dates`) and, by overriding
 the config, 1 (`partial-dates` again), each depth propagating the front differently.
 `test_command_outcomes` runs commands where they don't apply, or on a broken config or state.
+`test_unknown_jobs` runs them while the scheduler doesn't know some jobs anymore.
 
 On mismatch, the new output is written next to the reference with a `.new` suffix.
 Run pytest with `--reserialize` to regenerate the references after an intended change.
@@ -40,10 +41,11 @@ from sirocco.engines.standalone.scheduler import (
     DEPENDENCY_TYPE_T,
     JOBID_ENV_VAR,
     STDOUTERR_MODE_T,
+    JobStatus,
     Scheduler,
-    UnknownJobError,
+    SubmissionRejectedError,
 )
-from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME, TaskStatus
+from sirocco.engines.standalone.state import RUN_ROOT_NAME, STATE_FILE_NAME
 from sirocco.parsing.yaml_data_models import ConfigWorkflow
 
 if TYPE_CHECKING:
@@ -70,7 +72,7 @@ class FakeCluster:
     """Job states and recorded events, shared by all scheduler instances of a test"""
 
     rootdir: Path
-    status: dict[str, TaskStatus] = field(default_factory=dict)
+    status: dict[str, JobStatus] = field(default_factory=dict)
     labels: dict[str, str] = field(default_factory=dict)  # task label of each job id
     trace: list[str] = field(default_factory=list)
     scripts: dict[str, str] = field(default_factory=dict)
@@ -100,12 +102,12 @@ class FakeScheduler(Scheduler):
     ) -> str:
         task = task_handler.task
         # Worst case of Slurm forgetting finished jobs after `MinJobAge`: forgotten at once
-        if completed := [jobid for jobid in parent_ids if self.fake_cluster.status[jobid] == TaskStatus.COMPLETED]:
+        if completed := [jobid for jobid in parent_ids if self.fake_cluster.status[jobid] == JobStatus.COMPLETED]:
             msg = f"{task.label}: dependency on completed jobs {completed}: Job dependency problem"
-            raise RuntimeError(msg)
+            raise SubmissionRejectedError(msg)
         jobid = str(self.fake_cluster.next_jobid)
         self.fake_cluster.next_jobid += 1
-        self.fake_cluster.status[jobid] = TaskStatus.WAITING
+        self.fake_cluster.status[jobid] = JobStatus.WAITING
         self.fake_cluster.labels[jobid] = task.label
         self.fake_cluster.record(f"submit {task.label} ({jobid}) after {parent_ids} [{dependency_type}]")
         script = task_handler.get_runscript_path().read_text()
@@ -114,14 +116,14 @@ class FakeScheduler(Scheduler):
             self.fake_cluster.record(f"--- run script {task.label}\n{script}\n---")
         return jobid
 
-    def get_status(self, jobid: str) -> TaskStatus:
-        if jobid not in self.fake_cluster.status:
-            raise UnknownJobError(jobid)
-        return self.fake_cluster.status[jobid]
+    def job_status(self, jobid: str) -> JobStatus:
+        return self.fake_cluster.status.get(jobid, JobStatus.UNKNOWN)
 
-    def cancel(self, jobid: str) -> None:
-        self.fake_cluster.record(f"cancel {self.fake_cluster.labels[jobid]} ({jobid})")
-        self.fake_cluster.status[jobid] = TaskStatus.FAILED
+    def cancel(self, jobids: list[str]) -> None:
+        for jobid in jobids:
+            self.fake_cluster.record(f"cancel {self.fake_cluster.labels[jobid]} ({jobid})")
+            if self.job_status(jobid) in (JobStatus.WAITING, JobStatus.RUNNING):
+                self.fake_cluster.status[jobid] = JobStatus.FAILED
 
 
 def compact_state(state_file: Path) -> str:
@@ -188,14 +190,39 @@ class Simulation:
         engine.load_state(state)
         return engine
 
-    def set_status(self, engine: StandaloneEngine, task: Task, status: TaskStatus) -> None:
+    def set_status(self, engine: StandaloneEngine, task: Task, status: JobStatus) -> None:
         """Simulate the cluster changing the status of a submitted task"""
         self.cluster.record(f"# {task.label} -> {status.name}")
         self.cluster.status[engine.jobids[task]] = status
 
 
+def run_ahead(sim: Simulation, engine: StandaloneEngine) -> None:
+    """Simulate tasks running ahead of the continuation job, which waits for resources
+
+    All rank 0 tasks complete, so do the tasks of the next generations whose parents completed,
+    and in the last generation, the first such task runs.
+    """
+    completed = list(engine.front[0])
+    for task in completed:
+        sim.set_status(engine, task, JobStatus.COMPLETED)
+    for rank in range(1, engine.front_depth):
+        ready = [
+            task
+            for task in engine.front[rank]
+            if all(engine.front.rank(parent) < 0 or parent in completed for parent in task.parents)
+        ]
+        if rank == engine.front_depth - 1:
+            if ready:
+                sim.set_status(engine, ready[0], JobStatus.RUNNING)
+        else:
+            for task in ready:
+                sim.set_status(engine, task, JobStatus.COMPLETED)
+            completed.extend(ready)
+
+
 def run_scenario(
-    sim: Simulation, scenario: Literal["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete"]
+    sim: Simulation,
+    scenario: Literal["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete", "cool_down_ahead"],
 ) -> None:
     sim.command("start")
     for step in range(MAX_STEPS):
@@ -206,28 +233,35 @@ def run_scenario(
             # One task completes and the next one fails before the same continuation (#316). A third
             # one still runs: the failure stops the workflow in cool-down mode and restart picks it up.
             completed, failed, running = engine.front[0][:3]
-            sim.set_status(engine, completed, TaskStatus.COMPLETED)
-            sim.set_status(engine, failed, TaskStatus.FAILED)
-            sim.set_status(engine, running, TaskStatus.RUNNING)
+            sim.set_status(engine, completed, JobStatus.COMPLETED)
+            sim.set_status(engine, failed, JobStatus.FAILED)
+            sim.set_status(engine, running, JobStatus.RUNNING)
             sim.continue_wf()
             sim.command("restart")
             return
+        if scenario == "cool_down_ahead" and step == STOP_STEP:
+            # Tasks of several generations run or complete while the continuation job waits: a cool-down
+            # stop keeps them all and restart picks them up
+            run_ahead(sim, engine)
+            sim.command("stop", "--cool-down")
+            sim.command("restart")
+            continue
         for task in engine.front[0]:
-            sim.set_status(engine, task, TaskStatus.COMPLETED)
+            sim.set_status(engine, task, JobStatus.COMPLETED)
         sim.continue_wf()
-        if scenario != "fail" and step == STOP_STEP:
+        if scenario not in ("fail", "cool_down_ahead") and step == STOP_STEP:
             # Stop while one task is running, then restart. In `cool_down_fail` and `cool_down_complete`,
             # the task left running by the cool-down stop fails or completes before the restart.
             engine = sim.loaded_engine()
-            sim.set_status(engine, engine.front[0][0], TaskStatus.RUNNING)
+            sim.set_status(engine, engine.front[0][0], JobStatus.RUNNING)
             if scenario == "stop_cancel":
                 sim.command("stop")
             else:
                 sim.command("stop", "--cool-down")
             if scenario == "cool_down_fail":
-                sim.set_status(engine, engine.front[0][0], TaskStatus.FAILED)
+                sim.set_status(engine, engine.front[0][0], JobStatus.FAILED)
             elif scenario == "cool_down_complete":
-                sim.set_status(engine, engine.front[0][0], TaskStatus.COMPLETED)
+                sim.set_status(engine, engine.front[0][0], JobStatus.COMPLETED)
             sim.command("restart")
     pytest.fail(f"workflow not completed after {MAX_STEPS} steps")
 
@@ -288,7 +322,9 @@ def trace_text(sim: Simulation) -> str:
     return "\n".join(sim.cluster.trace).lstrip() + "\n"
 
 
-@pytest.mark.parametrize("scenario", ["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete"])
+@pytest.mark.parametrize(
+    "scenario", ["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete", "cool_down_ahead"]
+)
 @pytest.mark.parametrize(("case", "front_depth"), ORCHESTRATION_CASES)
 def test_orchestration(case, front_depth, scenario, tmp_path, test_rootdir, monkeypatch, pytestconfig):
     sim = simulation(case, tmp_path, test_rootdir, monkeypatch, front_depth)
@@ -318,7 +354,7 @@ def test_command_outcomes(tmp_path, test_rootdir, monkeypatch, pytestconfig, cap
     # Several tasks failing before the same continuation job: all reported, none kept
     engine = sim.loaded_engine()
     for task in engine.front[0]:
-        sim.set_status(engine, task, TaskStatus.FAILED)
+        sim.set_status(engine, task, JobStatus.FAILED)
     with caplog.at_level(logging.INFO):
         sim.continue_wf()
     assert f"because {', '.join(task.label for task in engine.front[0])} failed" in caplog.text
@@ -353,4 +389,38 @@ def test_command_outcomes(tmp_path, test_rootdir, monkeypatch, pytestconfig, cap
 
     check_reference(
         trace_text(sim), test_rootdir / "tests/cases/partial-dates/data/standalone_command_outcomes.txt", pytestconfig
+    )
+
+
+def test_unknown_jobs(tmp_path, test_rootdir, monkeypatch, pytestconfig):
+    """Jobs the scheduler doesn't know anymore, e.g. after it purged their records: finished, maybe not completed"""
+    sim = simulation("parameters", tmp_path, test_rootdir, monkeypatch)
+    sim.command("start")
+    engine = sim.loaded_engine()
+    run_ahead(sim, engine)
+    running = next(task for task in engine.front[2] if sim.cluster.status[engine.jobids[task]] == JobStatus.RUNNING)
+    kept_parent = next(parent for parent in running.parents if engine.front.rank(parent) == 1)
+    other = next(
+        task
+        for task in engine.front[1]
+        if task is not kept_parent and sim.cluster.status[engine.jobids[task]] == JobStatus.COMPLETED
+    )
+
+    # During a cool-down stop: not kept
+    sim.set_status(engine, other, JobStatus.UNKNOWN)
+    sim.command("stop", "--cool-down")
+
+    # Before restart, the parent of a kept task: both submitted again
+    sim.set_status(engine, kept_parent, JobStatus.UNKNOWN)
+    sim.command("restart")
+
+    # In the front during a continuation: counted as failed
+    engine = sim.loaded_engine()
+    sim.set_status(engine, engine.front[0][0], JobStatus.UNKNOWN)
+    for task in engine.front[0][1:]:
+        sim.set_status(engine, task, JobStatus.COMPLETED)
+    sim.continue_wf()
+
+    check_reference(
+        trace_text(sim), test_rootdir / "tests/cases/parameters/data/standalone_unknown_jobs.txt", pytestconfig
     )

@@ -86,7 +86,7 @@ Start the workflow. Use `--cleanup` to force a fresh start from an existing work
 
 #### `stop`
 
-Stop the workflow, which means cancel all front tasks. Use `--cool-down` to let currently running tasks gracefully terminate and only cancel others.
+Stop the workflow, which means cancel all front tasks. Use `--cool-down` to keep the tasks that run or completed and only cancel the others. Tasks don't wait for the continuation task, only for their parents, so tasks of any generation of the front may already run or have completed: they are all kept.
 
 !!! warning "Manual task cancellation"
 
@@ -94,7 +94,7 @@ Stop the workflow, which means cancel all front tasks. Use `--cool-down` to let 
 
 #### `restart`
 
-Restart a stopped workflow, even if it was stopped in cool-down mode. Rank $0$ tasks will be picked up if not already completed.
+Restart a stopped workflow, even if it was stopped in cool-down mode. The tasks kept by a cool-down stop are picked up rather than submitted again, unless they failed meanwhile.
 
 #### Example run
 

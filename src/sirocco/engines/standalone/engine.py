@@ -38,7 +38,7 @@ from termcolor import colored
 
 from sirocco.core.workflow import Workflow
 from sirocco.engines.standalone.plugin_handlers import SiroccoContinueTask
-from sirocco.engines.standalone.scheduler import DEPENDENCY_TYPE_T, STDOUTERR_MODE_T, Scheduler, UnknownJobError
+from sirocco.engines.standalone.scheduler import DEPENDENCY_TYPE_T, STDOUTERR_MODE_T, JobStatus, Scheduler
 from sirocco.engines.standalone.state import (
     COMPLETED,
     NO_ID,
@@ -47,7 +47,6 @@ from sirocco.engines.standalone.state import (
     Front,
     JobIdTable,
     TaskRecord,
-    TaskStatus,
     WorkflowState,
     WorkflowStatus,
 )
@@ -142,7 +141,7 @@ class StandaloneEngine:
     data_paths: DataPathTable = field(init=False, repr=False)
     cool_down_tasks: list[core.Task] = field(default_factory=list, init=False)
     # Last known status of each job during the command, only for the dependencies of new submissions
-    job_statuses: dict[str, TaskStatus] = field(default_factory=dict, init=False, repr=False)
+    job_statuses: dict[str, JobStatus] = field(default_factory=dict, init=False, repr=False)
     status: WorkflowStatus = field(default=WorkflowStatus.RUNNING, init=False)
     logger: logging.Logger = field(
         default_factory=lambda: logging.getLogger(__name__), init=False, repr=False
@@ -219,7 +218,7 @@ class StandaloneEngine:
         parent_ids = [
             self.jobids[parent]
             for parent in task.parents
-            if self.front.rank(parent) >= 0 and self.status_known_this_command(parent) != TaskStatus.COMPLETED
+            if self.front.rank(parent) >= 0 and self.status_known_this_command(parent) != JobStatus.COMPLETED
         ]
         self.jobids[task] = self.scheduler.submit(
             self.task_handlers[task],
@@ -228,27 +227,27 @@ class StandaloneEngine:
             stdouterr_mode=stdouterr_mode,
             dependency_type=dependency_type,
         )
-        self.job_statuses[self.jobids[task]] = TaskStatus.WAITING
+        self.job_statuses[self.jobids[task]] = JobStatus.WAITING
 
-    def get_status(self, task: core.Task) -> TaskStatus:
-        status = self.scheduler.get_status(self.jobids[task])
+    def job_status(self, task: core.Task) -> JobStatus:
+        status = self.scheduler.job_status(self.jobids[task])
         self.job_statuses[self.jobids[task]] = status
         return status
 
-    def status_known_this_command(self, task: core.Task) -> TaskStatus:
+    def status_known_this_command(self, task: core.Task) -> JobStatus:
         """Status of `task` as last seen by this Sirocco command, asking the scheduler only the first time
 
         It may be outdated, so only use it for dependencies: a job that completed meanwhile is still
         known to the scheduler when its children are submitted."""
         if (status := self.job_statuses.get(self.jobids[task])) is not None:
             return status
-        return self.get_status(task)
+        return self.job_status(task)
 
-    def cancel(self, task: core.Task) -> None:
-        if (jobid := self.jobids[task]) == NO_ID:
-            msg = f"task {task.label} cannot be canceled as it does not have a jobid"
+    def cancel(self, tasks: list[core.Task]) -> None:
+        if without_id := [task.label for task in tasks if self.jobids[task] == NO_ID]:
+            msg = f"tasks {', '.join(without_id)} cannot be canceled as they do not have a jobid"
             raise ValueError(msg)
-        self.scheduler.cancel(jobid)
+        self.scheduler.cancel([self.jobids[task] for task in tasks])
 
     # =========== Paths ===========
 
@@ -371,23 +370,29 @@ class StandaloneEngine:
             self.extend_front(k, self.front[k - 1])
 
     def restart_front(self) -> None:
-        """Submit all tasks currently in the front"""
+        """Submit the tasks of the front again, except those kept by a cool-down stop
+
+        A kept task whose job failed, or that the scheduler doesn't know anymore, is submitted again.
+        So is a kept task with a parent submitted again, whose new outputs it would miss: generations
+        are visited in order, so that parents are decided before their children.
+        """
+        to_resubmit: list[core.Task] = []
         for generation in self.front:
             for task in generation:
-                # Do not resubmit tasks in cool down mode
                 if (
-                    self.front.rank(task) == 0
-                    and task in self.cool_down_tasks
-                    and self.get_status(task) in (TaskStatus.COMPLETED, TaskStatus.RUNNING, TaskStatus.WAITING)
+                    task in self.cool_down_tasks
+                    and self.job_status(task) in (JobStatus.COMPLETED, JobStatus.RUNNING, JobStatus.WAITING)
+                    and not any(parent in to_resubmit for parent in task.parents)
                 ):
-                    self.cool_down_tasks.remove(task)
-                    self.log_task(task, "CONTINUED as rank 0 from cool-down")
+                    self.log_task(task, "CONTINUED from cool-down")
                 else:
-                    if task in self.cool_down_tasks:  # failed during cool-down
-                        self.cool_down_tasks.remove(task)
-                    self.cancel(task)
-                    self.submit(task)
-                    self.log_task(task, f"SUBMITTED to rank {self.front.rank(task)}")
+                    to_resubmit.append(task)
+        # Kept tasks are all in the front: either continued or submitted again
+        self.cool_down_tasks = []
+        self.cancel(to_resubmit)
+        for task in to_resubmit:
+            self.submit(task)
+            self.log_task(task, f"SUBMITTED to rank {self.front.rank(task)}")
 
     def propagate_front(self) -> None:
         """Propagate front of submitted tasks and submit new ones"""
@@ -396,9 +401,10 @@ class StandaloneEngine:
         # Several tasks may have failed: the continuation job starts once any of them ends
         failed: list[core.Task] = []
         for task in self.front[0]:
-            if (status := self.get_status(task)) == TaskStatus.COMPLETED:
+            if (status := self.job_status(task)) == JobStatus.COMPLETED:
                 newly_completed.append(task)
-            elif status == TaskStatus.FAILED:
+            elif status in (JobStatus.FAILED, JobStatus.UNKNOWN):
+                # A job the scheduler doesn't know anymore finished, maybe without completing: computed again
                 failed.append(task)
         # Promote completed tasks even if another one failed, so that `restart` doesn't run them again
         for task in newly_completed:
@@ -468,11 +474,7 @@ def check_start(transaction: Transaction, *, cleanup: bool) -> None:
         raise CommandOutcome(Outcome.REFUSED, "Workflow running, stop it before cleaning it up")
     scheduler = scheduler_class(state.scheduler)()
     for record in state.cool_down_tasks:
-        try:
-            status = scheduler.get_status(record.jobid)
-        except UnknownJobError:
-            continue
-        if status in (TaskStatus.WAITING, TaskStatus.RUNNING):
+        if scheduler.job_status(record.jobid) in (JobStatus.WAITING, JobStatus.RUNNING):
             msg = f"Task {record.label} (job {record.jobid}) still runs since a cool-down stop, cannot clean up"
             raise CommandOutcome(Outcome.REFUSED, msg)
 
@@ -508,37 +510,38 @@ def check_restart(transaction: Transaction) -> WorkflowState:
 def stop_front(
     front_records: list[list[TaskRecord]], scheduler: Scheduler, mode: STOP_MODE_T, logger: logging.Logger
 ) -> list[TaskRecord]:
-    """Cancel the tasks of the front, except in cool-down mode the rank 0 tasks that run or completed, which are returned
+    """Cancel the tasks of the front, except in cool-down mode the tasks that run or completed, which are returned
 
+    Tasks of the front don't wait for the continuation job, only for their parents: tasks of any
+    generation may run or have completed before a continuation promotes them, and are kept.
     The front is given as task records, so that `stop` works without the graph.
     """
     kept: list[TaskRecord] = []
+    to_cancel: list[tuple[int, TaskRecord]] = []
     for rank, generation in enumerate(front_records):
         for record in generation:
-            if (
-                rank == 0
-                and mode == "cool-down"
-                and scheduler.get_status(record.jobid) in (TaskStatus.COMPLETED, TaskStatus.RUNNING)
-            ):
+            if mode == "cool-down" and scheduler.job_status(record.jobid) in (JobStatus.COMPLETED, JobStatus.RUNNING):
                 kept.append(record)
                 logger.info(task_line(record.label, record.jobid, "COOLING DOWN", "FRONT", rank))
             else:
-                scheduler.cancel(record.jobid)
-                logger.info(task_line(record.label, record.jobid, "CANCELED", "FAILED", rank))
+                to_cancel.append((rank, record))
+    scheduler.cancel([record.jobid for _, record in to_cancel])
+    for rank, record in to_cancel:
+        logger.info(task_line(record.label, record.jobid, "CANCELED", "FAILED", rank))
     return kept
 
 
 def stop(transaction: Transaction, mode: STOP_MODE_T, logger: logging.Logger) -> WorkflowState:
     """Stop the workflow: cancel its continuation job and its front tasks
 
-    In cool-down mode, rank 0 tasks that run or completed are kept. Works on the state file alone.
+    In cool-down mode, tasks that run or completed are kept. Works on the state file alone.
     """
     if (state := transaction.state) is None:
         raise CommandOutcome(Outcome.REFUSED, "Workflow did not start, cannot stop")
     if state.sirocco_jobid == NO_ID:
         raise CommandOutcome(Outcome.NO_OP, "Workflow not running, no need to stop")
     scheduler = scheduler_class(state.scheduler)()
-    scheduler.cancel(state.sirocco_jobid)
+    scheduler.cancel([state.sirocco_jobid])
     cool_down_tasks = state.cool_down_tasks + stop_front(state.front, scheduler, mode, logger)
     stopped = replace(
         state, status=WorkflowStatus.STOPPED, reason=None, sirocco_jobid=NO_ID, cool_down_tasks=cool_down_tasks

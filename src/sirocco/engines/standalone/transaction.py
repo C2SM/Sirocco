@@ -34,12 +34,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self
 
 import sirocco
-from sirocco.engines.standalone.scheduler import Scheduler, UnknownJobError
+from sirocco.engines.standalone.scheduler import JobStatus, Scheduler
 from sirocco.engines.standalone.state import (
     RUN_ROOT_NAME,
     STATE_FILE_NAME,
     InvalidStateError,
-    TaskStatus,
     WorkflowState,
 )
 
@@ -159,12 +158,10 @@ class HolderJob:
         if (scheduler_class := Scheduler.scheduler_classes.get(self.scheduler)) is None:
             return Liveness.UNKNOWN
         try:
-            status = scheduler_class().get_status(self.jobid)
-        except UnknownJobError:
-            return Liveness.DEAD
+            status = scheduler_class().job_status(self.jobid)
         except Exception:  # noqa: BLE001 (any failure of the query)
             return Liveness.ALIVE
-        return Liveness.ALIVE if status in (TaskStatus.WAITING, TaskStatus.RUNNING) else Liveness.DEAD
+        return Liveness.ALIVE if status in (JobStatus.WAITING, JobStatus.RUNNING) else Liveness.DEAD
 
 
 @dataclass(kw_only=True, frozen=True)

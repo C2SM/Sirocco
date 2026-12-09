@@ -48,15 +48,6 @@ class InvalidStateError(Exception):
     """The state file can't be read, e.g. written by an unreleased version without header"""
 
 
-class TaskStatus(enum.Enum):
-    """Task status as reported by the scheduler"""
-
-    WAITING = 0
-    RUNNING = 1
-    COMPLETED = 2
-    FAILED = 3
-
-
 class WorkflowStatus(enum.Enum):
     """Status of the workflow, as committed to the state file"""
 
