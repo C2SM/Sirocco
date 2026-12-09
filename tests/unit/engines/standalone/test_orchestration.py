@@ -18,6 +18,7 @@ reference file:
 The scenarios cover front depths 3 (`parameters`), 2 (`partial-dates`) and, by overriding
 the config, 1 (`partial-dates` again), each depth propagating the front differently.
 `test_command_outcomes` runs commands where they don't apply, or on a broken config or state.
+`test_unknown_jobs` runs them while the scheduler doesn't know some jobs anymore.
 
 On mismatch, the new output is written next to the reference with a `.new` suffix.
 Run pytest with `--reserialize` to regenerate the references after an intended change.
@@ -195,8 +196,33 @@ class Simulation:
         self.cluster.status[engine.jobids[task]] = status
 
 
+def run_ahead(sim: Simulation, engine: StandaloneEngine) -> None:
+    """Simulate tasks running ahead of the continuation job, which waits for resources
+
+    All rank 0 tasks complete, so do the tasks of the next generations whose parents completed,
+    and in the last generation, the first such task runs.
+    """
+    completed = list(engine.front[0])
+    for task in completed:
+        sim.set_status(engine, task, JobStatus.COMPLETED)
+    for rank in range(1, engine.front_depth):
+        ready = [
+            task
+            for task in engine.front[rank]
+            if all(engine.front.rank(parent) < 0 or parent in completed for parent in task.parents)
+        ]
+        if rank == engine.front_depth - 1:
+            if ready:
+                sim.set_status(engine, ready[0], JobStatus.RUNNING)
+        else:
+            for task in ready:
+                sim.set_status(engine, task, JobStatus.COMPLETED)
+            completed.extend(ready)
+
+
 def run_scenario(
-    sim: Simulation, scenario: Literal["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete"]
+    sim: Simulation,
+    scenario: Literal["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete", "cool_down_ahead"],
 ) -> None:
     sim.command("start")
     for step in range(MAX_STEPS):
@@ -213,10 +239,17 @@ def run_scenario(
             sim.continue_wf()
             sim.command("restart")
             return
+        if scenario == "cool_down_ahead" and step == STOP_STEP:
+            # Tasks of several generations run or complete while the continuation job waits: a cool-down
+            # stop keeps them all and restart picks them up
+            run_ahead(sim, engine)
+            sim.command("stop", "--cool-down")
+            sim.command("restart")
+            continue
         for task in engine.front[0]:
             sim.set_status(engine, task, JobStatus.COMPLETED)
         sim.continue_wf()
-        if scenario != "fail" and step == STOP_STEP:
+        if scenario not in ("fail", "cool_down_ahead") and step == STOP_STEP:
             # Stop while one task is running, then restart. In `cool_down_fail` and `cool_down_complete`,
             # the task left running by the cool-down stop fails or completes before the restart.
             engine = sim.loaded_engine()
@@ -289,7 +322,9 @@ def trace_text(sim: Simulation) -> str:
     return "\n".join(sim.cluster.trace).lstrip() + "\n"
 
 
-@pytest.mark.parametrize("scenario", ["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete"])
+@pytest.mark.parametrize(
+    "scenario", ["complete", "fail", "stop_cancel", "cool_down_fail", "cool_down_complete", "cool_down_ahead"]
+)
 @pytest.mark.parametrize(("case", "front_depth"), ORCHESTRATION_CASES)
 def test_orchestration(case, front_depth, scenario, tmp_path, test_rootdir, monkeypatch, pytestconfig):
     sim = simulation(case, tmp_path, test_rootdir, monkeypatch, front_depth)
@@ -354,4 +389,38 @@ def test_command_outcomes(tmp_path, test_rootdir, monkeypatch, pytestconfig, cap
 
     check_reference(
         trace_text(sim), test_rootdir / "tests/cases/partial-dates/data/standalone_command_outcomes.txt", pytestconfig
+    )
+
+
+def test_unknown_jobs(tmp_path, test_rootdir, monkeypatch, pytestconfig):
+    """Jobs the scheduler doesn't know anymore, e.g. after it purged their records: finished, maybe not completed"""
+    sim = simulation("parameters", tmp_path, test_rootdir, monkeypatch)
+    sim.command("start")
+    engine = sim.loaded_engine()
+    run_ahead(sim, engine)
+    running = next(task for task in engine.front[2] if sim.cluster.status[engine.jobids[task]] == JobStatus.RUNNING)
+    kept_parent = next(parent for parent in running.parents if engine.front.rank(parent) == 1)
+    other = next(
+        task
+        for task in engine.front[1]
+        if task is not kept_parent and sim.cluster.status[engine.jobids[task]] == JobStatus.COMPLETED
+    )
+
+    # During a cool-down stop: not kept
+    sim.set_status(engine, other, JobStatus.UNKNOWN)
+    sim.command("stop", "--cool-down")
+
+    # Before restart, the parent of a kept task: both submitted again
+    sim.set_status(engine, kept_parent, JobStatus.UNKNOWN)
+    sim.command("restart")
+
+    # In the front during a continuation: counted as failed
+    engine = sim.loaded_engine()
+    sim.set_status(engine, engine.front[0][0], JobStatus.UNKNOWN)
+    for task in engine.front[0][1:]:
+        sim.set_status(engine, task, JobStatus.COMPLETED)
+    sim.continue_wf()
+
+    check_reference(
+        trace_text(sim), test_rootdir / "tests/cases/parameters/data/standalone_unknown_jobs.txt", pytestconfig
     )

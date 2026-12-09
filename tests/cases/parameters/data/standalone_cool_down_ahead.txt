@@ -1,0 +1,516 @@
+=== sirocco start
+submit icon__date_2026-01-01T00-00-00__bar_3.0__foo_0 (1001) after [] [ALL_COMPLETED]
+--- run script icon__date_2026-01-01T00-00-00__bar_3.0__foo_0
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2026-01-01T00-00-00__bar_3.0__foo_0 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2026-07-01T00:00:00+00:00
+
+python icon.py  --init /TESTS_ROOTDIR/tests/cases/parameters/config/data/initial_conditions --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
+---
+submit icon__date_2026-01-01T00-00-00__bar_3.0__foo_1 (1002) after [] [ALL_COMPLETED]
+--- run script icon__date_2026-01-01T00-00-00__bar_3.0__foo_1
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2026-01-01T00-00-00__bar_3.0__foo_1 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2026-07-01T00:00:00+00:00
+
+python icon.py  --init /TESTS_ROOTDIR/tests/cases/parameters/config/data/initial_conditions --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
+---
+submit statistics_foo__date_2026-01-01T00-00-00__bar_3.0 (1003) after ['1001', '1002'] [ALL_COMPLETED]
+--- run script statistics_foo__date_2026-01-01T00-00-00__bar_3.0
+#!/bin/bash -l
+
+#FAKE --job-name=statistics_foo__date_2026-01-01T00-00-00__bar_3.0 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2026-07-01T00:00:00+00:00
+
+python statistics.py <ROOTDIR>/run/icon__date_2026-01-01T00-00-00__bar_3.0__foo_0/icon_output <ROOTDIR>/run/icon__date_2026-01-01T00-00-00__bar_3.0__foo_1/icon_output
+---
+submit icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 (1004) after ['1001'] [ALL_COMPLETED]
+--- run script icon__date_2026-07-01T00-00-00__bar_3.0__foo_0
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-01-01T00:00:00+00:00
+
+python icon.py --restart <ROOTDIR>/run/icon__date_2026-01-01T00-00-00__bar_3.0__foo_0/restart  --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
+---
+submit icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 (1005) after ['1002'] [ALL_COMPLETED]
+--- run script icon__date_2026-07-01T00-00-00__bar_3.0__foo_1
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-01-01T00:00:00+00:00
+
+python icon.py --restart <ROOTDIR>/run/icon__date_2026-01-01T00-00-00__bar_3.0__foo_1/restart  --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
+---
+submit statistics_foo_bar__date_2026-01-01T00-00-00 (1006) after ['1003'] [ALL_COMPLETED]
+--- run script statistics_foo_bar__date_2026-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=statistics_foo_bar__date_2026-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2026-07-01T00:00:00+00:00
+
+python statistics.py <ROOTDIR>/run/statistics_foo__date_2026-01-01T00-00-00__bar_3.0/analysis
+---
+submit statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1007) after ['1004', '1005'] [ALL_COMPLETED]
+--- run script statistics_foo__date_2026-07-01T00-00-00__bar_3.0
+#!/bin/bash -l
+
+#FAKE --job-name=statistics_foo__date_2026-07-01T00-00-00__bar_3.0 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-01-01T00:00:00+00:00
+
+python statistics.py <ROOTDIR>/run/icon__date_2026-07-01T00-00-00__bar_3.0__foo_0/icon_output <ROOTDIR>/run/icon__date_2026-07-01T00-00-00__bar_3.0__foo_1/icon_output
+---
+submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1008) after ['1004'] [ALL_COMPLETED]
+--- run script icon__date_2027-01-01T00-00-00__bar_3.0__foo_0
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-07-01T00:00:00+00:00
+
+python icon.py --restart <ROOTDIR>/run/icon__date_2026-07-01T00-00-00__bar_3.0__foo_0/restart  --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
+---
+submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1009) after ['1005'] [ALL_COMPLETED]
+--- run script icon__date_2027-01-01T00-00-00__bar_3.0__foo_1
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-07-01T00:00:00+00:00
+
+python icon.py --restart <ROOTDIR>/run/icon__date_2026-07-01T00-00-00__bar_3.0__foo_1/restart  --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
+---
+submit Sirocco_continue (1010) after ['1001', '1002'] [ANY]
+--- run script Sirocco_continue
+#!/bin/bash -l
+
+#FAKE --job-name=Sirocco_continue --output=sirocco.log --mode=append
+
+export N_NODES=1
+
+export SIROCCO_SCHEDULER=slurm
+export SIROCCO_JOBID=${FAKE_JOB_ID}
+
+exec sirocco continue <ROOTDIR>
+---
+exit 0
+--- state revision 1, RUNNING (continuation job 1010)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+front[1]:
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+front[2]:
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1007)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1008)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1009)
+cool_down_tasks:
+completed_tasks:
+---
+# icon__date_2026-01-01T00-00-00__bar_3.0__foo_0 -> COMPLETED
+# icon__date_2026-01-01T00-00-00__bar_3.0__foo_1 -> COMPLETED
+# statistics_foo__date_2026-01-01T00-00-00__bar_3.0 -> COMPLETED
+# icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 -> COMPLETED
+# icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 -> COMPLETED
+# statistics_foo_bar__date_2026-01-01T00-00-00 -> RUNNING
+
+=== sirocco stop --cool-down
+cancel Sirocco_continue (1010)
+cancel statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1007)
+cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1008)
+cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1009)
+exit 0
+--- state revision 2, STOPPED (continuation job _NO_ID_)
+front[0]:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+front[1]:
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+front[2]:
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1007)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1008)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1009)
+cool_down_tasks:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+completed_tasks:
+---
+
+=== sirocco restart
+cancel statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1007)
+cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1008)
+cancel icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1009)
+submit statistics_foo__date_2026-07-01T00-00-00__bar_3.0 (1011) after [] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 (1012) after [] [ALL_COMPLETED]
+submit icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 (1013) after [] [ALL_COMPLETED]
+submit statistics_foo_bar__date_2026-07-01T00-00-00 (1014) after ['1011'] [ALL_COMPLETED]
+--- run script statistics_foo_bar__date_2026-07-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=statistics_foo_bar__date_2026-07-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-01-01T00:00:00+00:00
+
+python statistics.py <ROOTDIR>/run/statistics_foo__date_2026-07-01T00-00-00__bar_3.0/analysis
+---
+submit statistics_foo__date_2027-01-01T00-00-00__bar_3.0 (1015) after ['1012', '1013'] [ALL_COMPLETED]
+--- run script statistics_foo__date_2027-01-01T00-00-00__bar_3.0
+#!/bin/bash -l
+
+#FAKE --job-name=statistics_foo__date_2027-01-01T00-00-00__bar_3.0 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-07-01T00:00:00+00:00
+
+python statistics.py <ROOTDIR>/run/icon__date_2027-01-01T00-00-00__bar_3.0__foo_0/icon_output <ROOTDIR>/run/icon__date_2027-01-01T00-00-00__bar_3.0__foo_1/icon_output
+---
+submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 (1016) after ['1012'] [ALL_COMPLETED]
+--- run script icon__date_2027-07-01T00-00-00__bar_3.0__foo_0
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
+
+python icon.py --restart <ROOTDIR>/run/icon__date_2027-01-01T00-00-00__bar_3.0__foo_0/restart  --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
+---
+submit icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 (1017) after ['1013'] [ALL_COMPLETED]
+--- run script icon__date_2027-07-01T00-00-00__bar_3.0__foo_1
+#!/bin/bash -l
+
+#FAKE --job-name=icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
+
+python icon.py --restart <ROOTDIR>/run/icon__date_2027-01-01T00-00-00__bar_3.0__foo_1/restart  --forcing /TESTS_ROOTDIR/tests/cases/parameters/config/data/forcing
+---
+submit Sirocco_continue (1018) after [] [ANY]
+exit 0
+--- state revision 3, RUNNING (continuation job 1018)
+front[0]:
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+front[1]:
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1011)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1012)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1013)
+front[2]:
+  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1014)
+  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1015)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1017)
+cool_down_tasks:
+completed_tasks:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+---
+# statistics_foo__date_2026-01-01T00-00-00__bar_3.0 -> COMPLETED
+# icon__date_2026-07-01T00-00-00__bar_3.0__foo_0 -> COMPLETED
+# icon__date_2026-07-01T00-00-00__bar_3.0__foo_1 -> COMPLETED
+
+=== sirocco continue (job 1018)
+submit merge__date_2026-01-01T00-00-00 (1019) after ['1006', '1014'] [ALL_COMPLETED]
+--- run script merge__date_2026-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=merge__date_2026-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2026-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-01-01T00:00:00+00:00
+
+python merge.py <ROOTDIR>/run/statistics_foo_bar__date_2026-01-01T00-00-00/analysis <ROOTDIR>/run/statistics_foo_bar__date_2026-07-01T00-00-00/analysis
+---
+submit statistics_foo_bar__date_2027-01-01T00-00-00 (1020) after ['1015'] [ALL_COMPLETED]
+--- run script statistics_foo_bar__date_2027-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=statistics_foo_bar__date_2027-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2027-07-01T00:00:00+00:00
+
+python statistics.py <ROOTDIR>/run/statistics_foo__date_2027-01-01T00-00-00__bar_3.0/analysis
+---
+submit statistics_foo__date_2027-07-01T00-00-00__bar_3.0 (1021) after ['1016', '1017'] [ALL_COMPLETED]
+--- run script statistics_foo__date_2027-07-01T00-00-00__bar_3.0
+#!/bin/bash -l
+
+#FAKE --job-name=statistics_foo__date_2027-07-01T00-00-00__bar_3.0 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
+
+python statistics.py <ROOTDIR>/run/icon__date_2027-07-01T00-00-00__bar_3.0__foo_0/icon_output <ROOTDIR>/run/icon__date_2027-07-01T00-00-00__bar_3.0__foo_1/icon_output
+---
+submit Sirocco_continue (1022) after ['1006', '1011', '1012', '1013'] [ANY]
+exit 0
+--- state revision 4, RUNNING (continuation job 1022)
+front[0]:
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1011)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1012)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1013)
+front[1]:
+  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1014)
+  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1015)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1017)
+front[2]:
+  merge[date=2026-01-01T00:00:00+00:00] (1019)
+  statistics_foo_bar[date=2027-01-01T00:00:00+00:00] (1020)
+  statistics_foo[date=2027-07-01T00:00:00+00:00, bar=3.0] (1021)
+cool_down_tasks:
+completed_tasks:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+---
+# statistics_foo_bar__date_2026-01-01T00-00-00 -> COMPLETED
+# statistics_foo__date_2026-07-01T00-00-00__bar_3.0 -> COMPLETED
+# icon__date_2027-01-01T00-00-00__bar_3.0__foo_0 -> COMPLETED
+# icon__date_2027-01-01T00-00-00__bar_3.0__foo_1 -> COMPLETED
+
+=== sirocco continue (job 1022)
+submit statistics_foo_bar__date_2027-07-01T00-00-00 (1023) after ['1021'] [ALL_COMPLETED]
+--- run script statistics_foo_bar__date_2027-07-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=statistics_foo_bar__date_2027-07-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-07-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
+
+python statistics.py <ROOTDIR>/run/statistics_foo__date_2027-07-01T00-00-00__bar_3.0/analysis
+---
+submit Sirocco_continue (1024) after ['1014', '1015', '1016', '1017'] [ANY]
+exit 0
+--- state revision 5, RUNNING (continuation job 1024)
+front[0]:
+  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1014)
+  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1015)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1017)
+front[1]:
+  merge[date=2026-01-01T00:00:00+00:00] (1019)
+  statistics_foo_bar[date=2027-01-01T00:00:00+00:00] (1020)
+  statistics_foo[date=2027-07-01T00:00:00+00:00, bar=3.0] (1021)
+front[2]:
+  statistics_foo_bar[date=2027-07-01T00:00:00+00:00] (1023)
+cool_down_tasks:
+completed_tasks:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1011)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1012)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1013)
+---
+# statistics_foo_bar__date_2026-07-01T00-00-00 -> COMPLETED
+# statistics_foo__date_2027-01-01T00-00-00__bar_3.0 -> COMPLETED
+# icon__date_2027-07-01T00-00-00__bar_3.0__foo_0 -> COMPLETED
+# icon__date_2027-07-01T00-00-00__bar_3.0__foo_1 -> COMPLETED
+
+=== sirocco continue (job 1024)
+submit merge__date_2027-01-01T00-00-00 (1025) after ['1020', '1023'] [ALL_COMPLETED]
+--- run script merge__date_2027-01-01T00-00-00
+#!/bin/bash -l
+
+#FAKE --job-name=merge__date_2027-01-01T00-00-00 --output=run_script.%j.o --mode=overwrite
+
+export N_NODES=1
+
+export SIROCCO_START_DATE=2027-01-01T00:00:00+00:00
+export SIROCCO_STOP_DATE=2028-01-01T00:00:00+00:00
+
+python merge.py <ROOTDIR>/run/statistics_foo_bar__date_2027-01-01T00-00-00/analysis <ROOTDIR>/run/statistics_foo_bar__date_2027-07-01T00-00-00/analysis
+---
+submit Sirocco_continue (1026) after ['1019', '1020', '1021'] [ANY]
+exit 0
+--- state revision 6, RUNNING (continuation job 1026)
+front[0]:
+  merge[date=2026-01-01T00:00:00+00:00] (1019)
+  statistics_foo_bar[date=2027-01-01T00:00:00+00:00] (1020)
+  statistics_foo[date=2027-07-01T00:00:00+00:00, bar=3.0] (1021)
+front[1]:
+  statistics_foo_bar[date=2027-07-01T00:00:00+00:00] (1023)
+front[2]:
+  merge[date=2027-01-01T00:00:00+00:00] (1025)
+cool_down_tasks:
+completed_tasks:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1011)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1012)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1013)
+  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1014)
+  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1015)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1017)
+---
+# merge__date_2026-01-01T00-00-00 -> COMPLETED
+# statistics_foo_bar__date_2027-01-01T00-00-00 -> COMPLETED
+# statistics_foo__date_2027-07-01T00-00-00__bar_3.0 -> COMPLETED
+
+=== sirocco continue (job 1026)
+submit Sirocco_continue (1027) after ['1023'] [ANY]
+exit 0
+--- state revision 7, RUNNING (continuation job 1027)
+front[0]:
+  statistics_foo_bar[date=2027-07-01T00:00:00+00:00] (1023)
+front[1]:
+  merge[date=2027-01-01T00:00:00+00:00] (1025)
+front[2]:
+cool_down_tasks:
+completed_tasks:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1011)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1012)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1013)
+  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1014)
+  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1015)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1017)
+  merge[date=2026-01-01T00:00:00+00:00] (1019)
+  statistics_foo_bar[date=2027-01-01T00:00:00+00:00] (1020)
+  statistics_foo[date=2027-07-01T00:00:00+00:00, bar=3.0] (1021)
+---
+# statistics_foo_bar__date_2027-07-01T00-00-00 -> COMPLETED
+
+=== sirocco continue (job 1027)
+submit Sirocco_continue (1028) after ['1025'] [ANY]
+exit 0
+--- state revision 8, RUNNING (continuation job 1028)
+front[0]:
+  merge[date=2027-01-01T00:00:00+00:00] (1025)
+front[1]:
+front[2]:
+cool_down_tasks:
+completed_tasks:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1011)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1012)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1013)
+  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1014)
+  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1015)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1017)
+  merge[date=2026-01-01T00:00:00+00:00] (1019)
+  statistics_foo_bar[date=2027-01-01T00:00:00+00:00] (1020)
+  statistics_foo[date=2027-07-01T00:00:00+00:00, bar=3.0] (1021)
+  statistics_foo_bar[date=2027-07-01T00:00:00+00:00] (1023)
+---
+# merge__date_2027-01-01T00-00-00 -> COMPLETED
+
+=== sirocco continue (job 1028)
+exit 0
+--- state revision 9, COMPLETED (continuation job _NO_ID_)
+front[0]:
+front[1]:
+front[2]:
+cool_down_tasks:
+completed_tasks:
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=0] (1001)
+  icon[date=2026-01-01T00:00:00+00:00, bar=3.0, foo=1] (1002)
+  statistics_foo[date=2026-01-01T00:00:00+00:00, bar=3.0] (1003)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=0] (1004)
+  icon[date=2026-07-01T00:00:00+00:00, bar=3.0, foo=1] (1005)
+  statistics_foo_bar[date=2026-01-01T00:00:00+00:00] (1006)
+  statistics_foo[date=2026-07-01T00:00:00+00:00, bar=3.0] (1011)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=0] (1012)
+  icon[date=2027-01-01T00:00:00+00:00, bar=3.0, foo=1] (1013)
+  statistics_foo_bar[date=2026-07-01T00:00:00+00:00] (1014)
+  statistics_foo[date=2027-01-01T00:00:00+00:00, bar=3.0] (1015)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=0] (1016)
+  icon[date=2027-07-01T00:00:00+00:00, bar=3.0, foo=1] (1017)
+  merge[date=2026-01-01T00:00:00+00:00] (1019)
+  statistics_foo_bar[date=2027-01-01T00:00:00+00:00] (1020)
+  statistics_foo[date=2027-07-01T00:00:00+00:00, bar=3.0] (1021)
+  statistics_foo_bar[date=2027-07-01T00:00:00+00:00] (1023)
+  merge[date=2027-01-01T00:00:00+00:00] (1025)
+---

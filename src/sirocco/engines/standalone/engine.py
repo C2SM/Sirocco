@@ -370,22 +370,25 @@ class StandaloneEngine:
             self.extend_front(k, self.front[k - 1])
 
     def restart_front(self) -> None:
-        """Submit all tasks currently in the front"""
+        """Submit the tasks of the front again, except those kept by a cool-down stop
+
+        A kept task whose job failed, or that the scheduler doesn't know anymore, is submitted again.
+        So is a kept task with a parent submitted again, whose new outputs it would miss: generations
+        are visited in order, so that parents are decided before their children.
+        """
         to_resubmit: list[core.Task] = []
         for generation in self.front:
             for task in generation:
-                # Do not resubmit tasks in cool down mode
                 if (
-                    self.front.rank(task) == 0
-                    and task in self.cool_down_tasks
+                    task in self.cool_down_tasks
                     and self.job_status(task) in (JobStatus.COMPLETED, JobStatus.RUNNING, JobStatus.WAITING)
+                    and not any(parent in to_resubmit for parent in task.parents)
                 ):
-                    self.cool_down_tasks.remove(task)
-                    self.log_task(task, "CONTINUED as rank 0 from cool-down")
+                    self.log_task(task, "CONTINUED from cool-down")
                 else:
-                    if task in self.cool_down_tasks:  # failed, or unknown to the scheduler, during cool-down
-                        self.cool_down_tasks.remove(task)
                     to_resubmit.append(task)
+        # Kept tasks are all in the front: either continued or submitted again
+        self.cool_down_tasks = []
         self.cancel(to_resubmit)
         for task in to_resubmit:
             self.submit(task)
@@ -507,19 +510,17 @@ def check_restart(transaction: Transaction) -> WorkflowState:
 def stop_front(
     front_records: list[list[TaskRecord]], scheduler: Scheduler, mode: STOP_MODE_T, logger: logging.Logger
 ) -> list[TaskRecord]:
-    """Cancel the tasks of the front, except in cool-down mode the rank 0 tasks that run or completed, which are returned
+    """Cancel the tasks of the front, except in cool-down mode the tasks that run or completed, which are returned
 
+    Tasks of the front don't wait for the continuation job, only for their parents: tasks of any
+    generation may run or have completed before a continuation promotes them, and are kept.
     The front is given as task records, so that `stop` works without the graph.
     """
     kept: list[TaskRecord] = []
     to_cancel: list[tuple[int, TaskRecord]] = []
     for rank, generation in enumerate(front_records):
         for record in generation:
-            if (
-                rank == 0
-                and mode == "cool-down"
-                and scheduler.job_status(record.jobid) in (JobStatus.COMPLETED, JobStatus.RUNNING)
-            ):
+            if mode == "cool-down" and scheduler.job_status(record.jobid) in (JobStatus.COMPLETED, JobStatus.RUNNING):
                 kept.append(record)
                 logger.info(task_line(record.label, record.jobid, "COOLING DOWN", "FRONT", rank))
             else:
@@ -533,7 +534,7 @@ def stop_front(
 def stop(transaction: Transaction, mode: STOP_MODE_T, logger: logging.Logger) -> WorkflowState:
     """Stop the workflow: cancel its continuation job and its front tasks
 
-    In cool-down mode, rank 0 tasks that run or completed are kept. Works on the state file alone.
+    In cool-down mode, tasks that run or completed are kept. Works on the state file alone.
     """
     if (state := transaction.state) is None:
         raise CommandOutcome(Outcome.REFUSED, "Workflow did not start, cannot stop")

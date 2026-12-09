@@ -51,7 +51,7 @@
 ─────────────────────────┤ 2026-11-18 21:40:24 ├─────────────────────────
                          ╰─────────────────────╯
 [38;2;255;159;64m⮞[0m Restarting workflow at /scratch/user/example_config ...
-[INFO]  [38;2;102;163;255m●[0m model__date_2026-03-01T00-00-00 (1039621) CONTINUED as rank 0 from cool-down
+[INFO]  [38;2;102;163;255m●[0m model__date_2026-03-01T00-00-00 (1039621) CONTINUED from cool-down
 [INFO]  [38;2;34;122;255m●[0m model__date_2026-05-01T00-00-00 (1039628) SUBMITTED to rank 1
 [INFO]  [38;2;34;122;255m●[0m pre proc__date_2026-07-01T00-00-00 (1039629) SUBMITTED to rank 1
 [INFO]  [38;2;34;122;255m●[0m post proc__date_2026-01-01T00-00-00 (1039630) SUBMITTED to rank 1
