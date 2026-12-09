@@ -3,10 +3,11 @@
 Every command that changes a workflow (`start`, `continue`, `restart`, `stop`) runs as one
 transaction:
 
-1. acquire the lock, waiting while another transaction holds it,
+1. acquire the lock, waiting while another transaction potentially holds it,
 2. load the committed state and check the preconditions of the command,
 3. submit and cancel jobs,
-4. commit the new state atomically,
+4. commit the new state atomically, i.e. readers see the previous state or the new one, never
+   a partial one, even after a crash,
 5. release the lock.
 
 Read-only commands never take the lock: the state file is always complete.
