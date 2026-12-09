@@ -15,7 +15,8 @@ engine-side copy of the graph is ever built.
 `WorkflowState` is the content of the state file itself: a header and task
 records (labels and job ids), without the graph. Stopping a workflow only needs
 it, so that it works even when the config is broken or no longer matches the
-state. The commands that move the front forward resolve it in the graph.
+state. `continue` and `restart` map its task records back to the tasks of the
+graph (`StandaloneEngine.load_state()`).
 """
 
 from __future__ import annotations

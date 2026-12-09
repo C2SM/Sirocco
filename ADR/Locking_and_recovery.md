@@ -124,7 +124,7 @@ The state file gets a header:
 | `scheduler`    | scheduler running the jobs of the run                                               |
 | `committed_by` | transaction id, command and time of the last commit                                 |
 
-The state file is enough to stop and recover a workflow. `stop`, the checks of `start --cleanup`, rollback and recovery work on the header, task labels and job ids, without building the workflow graph. They therefore work even when the config is broken, or no longer matches the state (tasks renamed, dates changed). Only the commands that move the front forward (`start`, `continue`, `restart`) parse the config and resolve the state in the graph.
+The state file is enough to stop and recover a workflow. `stop`, the checks of `start --cleanup`, rollback and recovery work on the header, task labels and job ids, without building the workflow graph. They therefore work even when the config is broken, or no longer matches the state (tasks renamed, dates changed). Only the commands that move the front forward (`start`, `continue`, `restart`) parse the config, and `continue` and `restart` map the task records of the state to the tasks of the graph.
 
 A missing state file is revision 0 of no run. State files without header are not read: only unreleased versions wrote them, and a workflow started by one of them is started again with `--cleanup`.
 
